@@ -47,8 +47,9 @@ Show the diff.
 
 - Copilot: Flagship's own Copilot agents carry no model. If any role now
   has a Copilot model, run `build-copilot.mjs --repo .` to write
-  `.github/agents/<role>.agent.md` for those roles (repo agents override
-  the plugin's). If none has one, it removes the ones it wrote before.
+  `.github/agents/<role>.agent.md` for those roles. Copilot lists these
+  as `<role>` beside the plugin's `flagship:<role>`; the skills launch
+  `<role>` when its file exists. If none has one, it removes the ones it wrote before.
 - Vendored copies: if `.flagship/` exists, run
   `export.mjs --target claude` (and `--target codex` if `.codex/agents/`
   exists) to rewrite them with the new values.

@@ -5,8 +5,8 @@
 //   node build-copilot.mjs --check    exit 1 if writing would change anything
 //   node build-copilot.mjs --repo <dir>
 //       write .github/agents/<role>.agent.md in a target repo for roles whose
-//       Copilot model is set in its specs/project.md (repo agents override the
-//       plugin's), and remove ones it wrote before that are no longer needed.
+//       Copilot model is set in its specs/project.md (Copilot lists them as
+//       <role> beside the plugin's flagship:<role>), and remove ones it wrote before that are no longer needed.
 //
 // Sources: .claude-plugin/plugin.json, agents/*.md, hooks/ (guard command).
 // Exit 0: done or up to date. 1: --check found differences. 2: usage error.
@@ -153,8 +153,9 @@ the role agents write specs, build and check.
   \`constitution\`, \`recipe\`, \`models\` and \`init\`. Follow each skill's
   steps as written. When the owner asks for something without naming a
   skill, run \`next\`.
-- Launch only these agents, by name, with your agent tool: ${ROLES.map((role) => `\`${role}\``).join(", ")}.
-  Give each the exact files to read.
+- Launch only these agents with your agent tool: ${ROLES.map((role) => `\`flagship:${role}\``).join(", ")}.
+  If \`.github/agents/<role>.agent.md\` exists, launch \`<role>\` instead: it
+  is the same agent with the repo's model. Give each the exact files to read.
 - There are no worktrees here. Run builders one at a time in the main
   checkout on the change's branch, and switch back to \`main\` after each.
 - Owner gates are the same as everywhere: approving a spec covers

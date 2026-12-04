@@ -65,7 +65,7 @@ function localize(text, skillsDir) {
     .replaceAll("${CLAUDE_PLUGIN_ROOT}/skills/init/templates", `${skillsDir}/flagship-init/templates`)
     .replaceAll("${CLAUDE_PLUGIN_ROOT}", ".flagship")
     .replace(/\/flagship:([a-z]+)/g, "/flagship-$1")
-    .replace(/`flagship:<role>`\s+in Claude Code with the plugin, `<role>`\s+elsewhere/g, "`<role>`");
+    .replace(/`flagship:<role>`\s+with\s+the\s+plugin,[^;]*;\s+`<role>`\s+in\s+a\s+vendored\s+copy/g, "`<role>`");
 }
 
 function copyScripts(root, target, put) {

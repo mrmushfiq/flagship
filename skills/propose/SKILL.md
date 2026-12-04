@@ -12,8 +12,9 @@ tier needs. `specs/README.md` is the process.
 
 **Conventions.** Scripts: `node "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.mjs"`;
 if that path shows unexpanded, the plugin root is two folders above this
-file, or `.flagship/` in a vendored repo. Roles: launch `flagship:<role>`
-in Claude Code with the plugin, `<role>` elsewhere. Models (Claude Code
+file, or `.flagship/` in a vendored repo. Roles: launch `flagship:<role>` with the plugin, but in Copilot
+launch `<role>` when `.github/agents/<role>.agent.md` exists (it
+carries the repo's model); `<role>` in a vendored copy. Models (Claude Code
 only): before each launch run `models.mjs --role <role> --change <folder>`
 and pass `launch.model` and `launch.effort` when not null. Questions: use
 your question tool (AskUserQuestion, ask_user), two to four options,

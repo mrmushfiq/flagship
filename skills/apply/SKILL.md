@@ -13,8 +13,9 @@ tier-1 proposal names its recipe.
 
 **Conventions.** Scripts: `node "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.mjs"`;
 if that path shows unexpanded, the plugin root is two folders above this
-file, or `.flagship/` in a vendored repo. Roles: launch `flagship:<role>`
-in Claude Code with the plugin, `<role>` elsewhere. Models (Claude Code
+file, or `.flagship/` in a vendored repo. Roles: launch `flagship:<role>` with the plugin, but in Copilot
+launch `<role>` when `.github/agents/<role>.agent.md` exists (it
+carries the repo's model); `<role>` in a vendored copy. Models (Claude Code
 only): run `models.mjs --change specs/changes/<id>` once, and for each
 launch pass the role's `launch.model` and `launch.effort` when not null.
 Questions: your question tool, recommended option first, each question

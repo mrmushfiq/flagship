@@ -38,8 +38,9 @@ test("build-copilot: each role keeps its body and maps its tools; read-only role
 test("build-copilot: the coordinator can launch agents and names every role", () => {
   const coordinator = parseFrontmatter(read("com.github.copilot/agents/flagship.agent.md"));
   assert.ok(coordinator.data.tools.includes("agent"));
-  for (const role of ["planner", "frontend-engineer", "backend-engineer", "doc-sync"]) assert.match(coordinator.body, new RegExp(`\`${role}\``));
+  for (const role of ["planner", "frontend-engineer", "backend-engineer", "doc-sync"]) assert.match(coordinator.body, new RegExp(`\`flagship:${role}\``));
   assert.match(coordinator.body, /one at a time/);
+  assert.match(coordinator.body, /launch `<role>` instead/, "a repo override with a model is launched by its bare name");
 });
 
 const hookCommand = () => JSON.parse(read("com.github.copilot/hooks/hooks.json")).hooks.preToolUse[0].bash;
