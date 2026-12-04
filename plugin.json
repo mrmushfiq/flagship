@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "flagship",
+  "version": "0.1.0",
+  "description": "A spec-driven agent crew for any repo: a versioned constitution, living specs and change folders, builders and independent checkers with file ownership, owner approval gates, and cost tiers so each change runs only the agents it needs.",
+  "author": {
+    "name": "Mushfiq Rahman"
+  },
+  "homepage": "https://github.com/mrmushfiq/flagship",
+  "repository": "https://github.com/mrmushfiq/flagship",
+  "license": "MIT",
+  "keywords": [
+    "specs",
+    "agents",
+    "workflow",
+    "constitution",
+    "code-review"
+  ]
+}
