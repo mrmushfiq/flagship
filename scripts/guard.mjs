@@ -201,6 +201,9 @@ function squash(text) {
   return text.replace(/\s+/g, " ").trim();
 }
 
+// Blocks by exit 2 with the reason on stderr: both harnesses document that
+// path. Claude Code reads stdout JSON only on exit 0, so it never sees this
+// JSON; Copilot denies on any non-zero exit and may show the reason from it.
 function block(reason) {
   process.stdout.write(JSON.stringify({ permissionDecision: "deny", permissionDecisionReason: reason }) + "\n");
   process.stderr.write(reason + "\n");
