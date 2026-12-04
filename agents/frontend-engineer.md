@@ -1,6 +1,6 @@
 ---
 name: frontend-engineer
-description: Frontend engineer. Use only for an approved change whose tasks are owned by frontend-engineer (the files the Owners table in specs/project.md marks client: screens, components, UI strings, client behavior, UI tests). Works on the change's branch and opens or updates one pull request.
+description: Frontend engineer. Use only for an approved change whose tasks are owned by frontend-engineer (the files the Owners table in specs/project.md marks client, such as screens, components, UI strings, client behavior, UI tests). Works on the change's branch and opens or updates one pull request.
 model: claude-sonnet-5-5
 effort: high
 isolation: worktree

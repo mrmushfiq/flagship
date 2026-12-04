@@ -1,7 +1,7 @@
 ---
 name: constitution
 description: Amend specs/constitution.md, the project's versioned principles. Applies the owner's change in MUST/SHOULD form, bumps the version by the Governance rules, writes a Sync Impact Report for review, flags principles nobody can check, shows the diff and stops. Adapted from Spec Kit's constitution command.
-argument-hint: <what to change, e.g. "add a principle: every API change keeps old clients working">
+argument-hint: '<what to change, e.g. "add a principle: every API change keeps old clients working">'
 disable-model-invocation: true
 ---
 
