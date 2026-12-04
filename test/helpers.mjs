@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const FIXTURES = path.join(PLUGIN, "test", "fixtures");
+export const FIXTURES = path.join(PLUGIN, "fixtures");
 
 /** A temp folder with the given files ({ "a/b.txt": "text" }). */
 export function tempRepo(files = {}) {

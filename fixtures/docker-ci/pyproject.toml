@@ -1,0 +1,7 @@
+[project]
+name = "ledgerline"
+description = "A small API that stores and serves sensor readings."
+dependencies = ["fastapi", "sqlalchemy"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "mypy"]

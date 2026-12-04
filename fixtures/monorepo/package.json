@@ -1,0 +1,8 @@
+{
+  "name": "relay",
+  "description": "Relay sends status updates from teams to their customers.",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": { "build": "turbo build", "lint": "turbo lint", "typecheck": "turbo typecheck", "test": "turbo test", "test:e2e": "playwright test" },
+  "devDependencies": { "typescript": "5.9.0", "@playwright/test": "1.57.0", "prisma": "6.0.0" }
+}
