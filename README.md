@@ -198,7 +198,8 @@ Prompts are guidance. These are enforced:
   `.env*` file (except `.env.example`), and the owner-only commands in
   `specs/project.md`. It runs in Claude Code (also inside subagents) and
   is generated for Copilot. If it can't find `specs/project.md` it still
-  blocks the rest and warns.
+  blocks the rest and warns. The Codex export has no guard hook: in
+  Codex these rules rest on `AGENTS.md` and the agents' instructions.
 - **Settings:** `.claude/settings.json` denies the same pushes, `.env`
   reads and owner-only commands, and asks before merging or installing
   a package. Copilot has no per-repo permission rules; the hook is the
@@ -228,7 +229,7 @@ surface needs the manual checklist in `docs/surface-tests.md`.
 | Agents | works | not tested | not tested | not tested | not tested | not tested (exported) |
 | Coordinator | n/a | n/a | not tested | not tested | not tested | n/a |
 | Worktrees | not tested | not tested | missing (one builder at a time) | missing | missing | missing |
-| Guard hook | works | not tested | not tested | not tested | not tested | missing (follow-up) |
+| Guard hook | works | not tested | not tested | not tested | not tested | missing |
 | Read-only roles | works (tools list) | not tested | partial (shell stays) | partial (shell stays) | partial (shell stays) | partial (instruction only) |
 | Model control | works (alias and effort per launch) | not tested | not tested (repo overrides) | not tested (repo overrides) | not tested | not tested (written into TOML) |
 
