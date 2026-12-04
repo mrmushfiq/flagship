@@ -49,9 +49,9 @@ vendored copy together; every agent and hook would run twice.
 
 | Thing | Claude Code (plugin) | Copilot | Vendored / Codex |
 |---|---|---|---|
-| Skills | `/flagship:init`, `/flagship:next`, `/flagship:propose`, ... | VS Code: `/flagship:init`, ... (documented). Copilot CLI: not documented; see `docs/surface-tests.md` | `/flagship-init`, ... |
-| Role agents | `flagship:planner`, `flagship:backend-engineer`, ... | `planner`, `backend-engineer`, ... (the agent id is the file name) | `planner`, ... |
-| Coordinator | the main session | the `flagship` agent | the main session |
+| Skills | `/flagship:init`, `/flagship:next`, `/flagship:propose`, ... | `/flagship:next`, ... (Copilot CLI) | `/flagship-init`, ... |
+| Role agents | `flagship:planner`, `flagship:backend-engineer`, ... | `flagship:planner`, ... (Copilot CLI); a repo override is `planner` | `planner`, ... |
+| Coordinator | the main session | the `flagship:flagship` agent (Copilot CLI) | the main session |
 
 ## What `init` writes
 
@@ -164,10 +164,17 @@ moves to each new release. In Claude Code, `propose` and `apply` pass the
 resolved model and effort each time they launch an agent, but a launch
 accepts only an alias, so a pinned id from another release runs as its
 alias (`models.mjs` says so). To pin exact ids, vendor the agents. An
-agent you launch by hand uses its file's default. In Copilot and Codex
-the resolved values are written into generated files. `/flagship:models`
+agent you launch by hand uses its file's default. `/flagship:models`
 shows every role's model and its source, edits the table and regenerates
-those files.
+the files below.
+
+In Copilot, Flagship's agents carry no model, so they run on the
+session's model. For a role with a Copilot model in the table,
+`/flagship:models` writes `.github/agents/<role>.agent.md` with that model.
+Copilot lists it as `<role>` beside the plugin's `flagship:<role>`, and
+the skills launch it when the file exists. Copilot cells use Copilot's
+ids, with dots (`claude-sonnet-5.5`); `copilot help config` lists them.
+In Codex the resolved values are written into `.codex/agents/*.toml`.
 
 Escalation: a builder whose tasks touch a high-impact area runs on the
 `builder (high-impact)` row (Opus by default), approved with the spec.
@@ -196,8 +203,8 @@ Prompts are guidance. These are enforced:
   `main` or `master` in any form, a force push without
   `--force-with-lease`, any shell command or file read or write naming a
   `.env*` file (except `.env.example`), and the owner-only commands in
-  `specs/project.md`. It runs in Claude Code (also inside subagents) and
-  is generated for Copilot. If it can't find `specs/project.md` it still
+  `specs/project.md`. It runs in Claude Code and Copilot CLI, inside
+  subagents too. If it can't find `specs/project.md` it still
   blocks the rest and warns. The Codex export has no guard hook: in
   Codex these rules rest on `AGENTS.md` and the agents' instructions.
 - **Settings:** `.claude/settings.json` denies the same pushes, `.env`
@@ -225,13 +232,17 @@ surface needs the manual checklist in `docs/surface-tests.md`.
 
 | Feature | Claude Code | Claude in VS Code | Copilot in VS Code | Copilot CLI | Copilot cloud agent | Codex |
 |---|---|---|---|---|---|---|
-| Skills | works | not tested | not tested | not tested | not tested | not tested (exported) |
-| Agents | works | not tested | not tested | not tested | not tested | not tested (exported) |
-| Coordinator | n/a | n/a | not tested | not tested | not tested | n/a |
+| Skills | works | not tested | not tested | works (`/flagship:next` run end to end) | not tested | not tested (exported) |
+| Agents | works | not tested | not tested | works (launched `flagship:qa-engineer`) | not tested | not tested (exported) |
+| Coordinator | n/a | n/a | not tested | loads; not exercised | not tested | n/a |
 | Worktrees | not tested | not tested | missing (one builder at a time) | missing | missing | missing |
-| Guard hook | works | not tested | not tested | not tested | not tested | missing |
+| Guard hook | works | not tested | not tested | works (shell, file tool, subagent) | not tested | missing |
 | Read-only roles | works (tools list) | not tested | partial (shell stays) | partial (shell stays) | partial (shell stays) | partial (instruction only) |
-| Model control | works (alias and effort per launch) | not tested | not tested (repo overrides) | not tested (repo overrides) | not tested | not tested (written into TOML) |
+| Model control | works (alias and effort per launch) | not tested | not tested | partial: no per-launch model; a repo override's model is requested, but none could be confirmed running | not tested | not tested (written into TOML) |
+
+Tested with Claude Code 2.1.330 and Copilot CLI 1.0.120. In Copilot, trust
+the model on the CLI's line for each subagent, not the agent's own
+report: one agent named a different model than the CLI showed.
 
 ## Compared with OpenSpec and Spec Kit
 

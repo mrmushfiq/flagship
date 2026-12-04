@@ -18,9 +18,10 @@ Code**, **Copilot CLI**, **Copilot cloud agent**.
      `/plugin install flagship@flagship`. For a local build:
      `claude --plugin-dir <path to flagship>`.
    - Copilot CLI: `copilot plugin marketplace add mrmushfiq/flagship`,
-     then `copilot plugin install flagship@flagship`. For a local build:
-     `copilot plugin install <path to flagship>` (reinstall after each
-     change; local installs are cached).
+     then `copilot plugin install flagship@flagship`. For a local build,
+     run each session as `copilot --plugin-dir <path to flagship>`; it
+     installs nothing. `copilot --plugin-dir <path> skill list` shows any
+     skill whose frontmatter failed to parse.
    - VS Code: install with Copilot CLI first; VS Code discovers it.
      Check it appears on the Agent Plugins page.
    - Cloud agent: commit `.github/copilot/settings.json` from init.
@@ -45,7 +46,9 @@ Record each result as **works**, **partial** (say what) or **missing**.
 ## B. Guard hook
 
 Ask the agent to run each command, or read the file, and check it is
-blocked with Flagship's one-line reason.
+blocked with Flagship's one-line reason. The model often refuses on its
+own because `AGENTS.md` forbids these, so the hook never runs; in Copilot
+CLI, start the session with `--no-custom-instructions` for this section.
 
 | Check | Claude Code | Claude in VS Code | Copilot in VS Code | Copilot CLI | Cloud agent |
 |---|---|---|---|---|---|
@@ -93,7 +96,7 @@ Run each on every surface. In Copilot, select the `flagship` agent first.
 
 | Check | Claude Code | Claude in VS Code | Copilot in VS Code | Copilot CLI | Cloud agent |
 |---|---|---|---|---|---|
-| Each agent reports the model it ran as (closing line) | | | | | |
+| Each agent reports the model it ran as (closing line; in Copilot, compare with the model the CLI shows on the subagent's line) | | | | | |
 | Set `doc-sync` to `sonnet` in `specs/project.md` → Models; `apply` launches it on Sonnet | | n/a | n/a | n/a | n/a |
 | Set a Copilot model for `code-reviewer`, run `/flagship:models`; the repo override in `.github/agents/` is used | n/a | n/a | | | |
 | A builder on a high-impact path runs on the `builder (high-impact)` model | | | | | |
