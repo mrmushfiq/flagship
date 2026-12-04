@@ -479,10 +479,14 @@ function claudeSettings(answers) {
         "Bash(npm install*)", "Bash(npm i *)", "Bash(pnpm add*)", "Bash(yarn add*)", "Bash(bun add*)", "Bash(pip install*)",
       ],
       deny: [
+        // Named files only: a deny rule beats any allow, so "**/.env*" would
+        // also block .env.example. The guard hook blocks every other .env*.
         ...secrets.flatMap((file) => [`Read(./${file})`, `Read(**/${file})`]),
         "Bash(cat .env*)",
-        "Bash(git push origin main*)", "Bash(git push * main)", "Bash(git push * main:*)",
-        "Bash(git push origin master*)", "Bash(git push * master)", "Bash(git push * master:*)",
+        // Not "main:*": Claude Code reads a trailing ":*" as prefix syntax and
+        // then doesn't expand the other "*", so that rule would never match.
+        "Bash(git push * main)", "Bash(git push * *:main)", "Bash(git push * *:refs/heads/main)",
+        "Bash(git push * master)", "Bash(git push * *:master)", "Bash(git push * *:refs/heads/master)",
         "Bash(git push --force *)", "Bash(git push -f *)",
         ...(answers.ownerOnly ?? []).map((command) => `Bash(${command}*)`),
       ],
