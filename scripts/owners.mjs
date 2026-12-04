@@ -3,7 +3,7 @@
 //
 //   node owners.mjs <path>...           owner and matching row per path
 //   node owners.mjs --unowned           files no row covers, and collisions
-//   node owners.mjs --explain <path>    every row that matches, ranked
+//   node owners.mjs --explain <path>... every row that matches, ranked
 //   options: --root <dir>  (default: the folder above specs/project.md)
 //
 // Exit 0: all resolved. 1: unowned files or collisions. 2: usage error.
@@ -11,7 +11,7 @@
 import path from "node:path";
 import { findRoot, loadProject, resolveOwner, listFiles } from "./lib/project.mjs";
 
-const USAGE = "usage: owners.mjs <path>... | --unowned | --explain <path>  [--root <dir>]";
+const USAGE = "usage: owners.mjs <path>... | --unowned | --explain <path>...  [--root <dir>]";
 
 function main(argv) {
   const args = [...argv];
@@ -26,8 +26,9 @@ function main(argv) {
 
   if (args[0] === "--unowned") return unowned(root, project);
   if (args[0] === "--explain") {
-    if (!args[1]) return usage();
-    return explain(toRepoPath(root, args[1]), project);
+    const paths = args.slice(1);
+    if (paths.length === 0 || paths.some((arg) => arg.startsWith("--"))) return usage();
+    return Math.max(...paths.map((arg) => explain(toRepoPath(root, arg), project)));
   }
   if (args.length === 0 || args.some((arg) => arg.startsWith("--"))) return usage();
 

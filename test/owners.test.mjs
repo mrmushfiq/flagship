@@ -94,6 +94,16 @@ test("owners --explain ranks every matching row", () => {
   assert.ok(lines.some((line) => line.includes("`src/app/**`")));
 });
 
+test("owners --explain takes several paths and exits 1 if any is unowned", () => {
+  const root = tempRepo({ "specs/project.md": OWNERS });
+  const both = run("owners.mjs", ["--root", root, "--explain", "src/app/page.tsx", "src/app/api/export/route.ts"]);
+  assert.equal(both.code, 0);
+  assert.match(both.stdout, /^src\/app\/page\.tsx: /m);
+  assert.match(both.stdout, /^src\/app\/api\/export\/route\.ts: /m);
+  const one = run("owners.mjs", ["--root", root, "--explain", "src/app/page.tsx", "nowhere/x"]);
+  assert.equal(one.code, 1);
+});
+
 test("owners: unknown owner or kind is reported", () => {
   const root = tempRepo({ "specs/project.md": projectMd({ owners: [["`a/**`", "designer", "ui"]] }) });
   const result = run("owners.mjs", ["--root", root, "a/b"]);
