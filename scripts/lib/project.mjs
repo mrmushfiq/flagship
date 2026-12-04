@@ -33,6 +33,17 @@ export function findRoot(start = process.cwd()) {
   }
 }
 
+/**
+ * The repo root: --root if given and it holds specs/project.md, else the
+ * nearest folder at or above start that does. Null if neither; callers
+ * treat that as a usage error (exit 2), not a finding.
+ */
+export function projectRoot(rootFlag, start = process.cwd()) {
+  if (!rootFlag) return findRoot(start);
+  const root = path.resolve(rootFlag);
+  return existsSync(path.join(root, "specs", "project.md")) ? root : null;
+}
+
 /** Splits a table cell of patterns: backticked spans, or comma-separated text. */
 export function patternsIn(cell) {
   const spans = codeSpans(cell);

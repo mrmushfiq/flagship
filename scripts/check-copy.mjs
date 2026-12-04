@@ -16,7 +16,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { findRoot, loadProject, rel } from "./lib/project.mjs";
+import { projectRoot, loadProject, rel } from "./lib/project.mjs";
 import { section, table } from "./lib/markdown.mjs";
 
 const TEXT_FILE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|astro|html?|md|mdx|json|ya?ml|po|properties|strings|xml|py|rb|go|swift|kt|java|php|erb|liquid|hbs|txt)$/i;
@@ -28,8 +28,8 @@ function main(argv) {
   if (args.length !== 1) return usage();
   const copyPath = path.resolve(args[0]);
   if (!existsSync(copyPath)) return fail(`${args[0]}: not found`);
-  const root = rootFlag ? path.resolve(rootFlag) : findRoot(path.dirname(copyPath));
-  if (!root) return fail("no specs/project.md found; pass --root");
+  const root = projectRoot(rootFlag, path.dirname(copyPath));
+  if (!root) return fail("no specs/project.md at --root or above the copy file");
   const { copySources } = loadProject(root);
   if (copySources.length === 0) return fail('specs/project.md lists no "## Copy sources"; add the files or folders that hold user-facing strings');
 

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compile } from "../scripts/lib/glob.mjs";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 import { tempRepo, run, projectMd, SAMPLE_OWNERS } from "./helpers.mjs";
 
 test("glob: a slash-free pattern matches a file name at any depth", () => {
@@ -115,4 +117,15 @@ test("owners: unknown owner or kind is reported", () => {
 test("owners: no arguments is a usage error", () => {
   const root = tempRepo({ "specs/project.md": OWNERS });
   assert.equal(run("owners.mjs", ["--root", root]).code, 2);
+});
+
+test("a --root without specs/project.md is a usage error in every script", () => {
+  const empty = tempRepo({ "README.md": "# x\n" });
+  assert.equal(run("owners.mjs", ["--root", empty, "README.md"]).code, 2);
+  assert.equal(run("owners.mjs", ["--root", empty, "--unowned"]).code, 2);
+  assert.equal(run("spec-lint.mjs", ["--self-check", "--root", empty]).code, 2);
+  assert.equal(run("models.mjs", ["--root", empty]).code, 2);
+  const copy = path.join(empty, "copy.md");
+  writeFileSync(copy, "# Copy\n");
+  assert.equal(run("check-copy.mjs", [copy, "--root", empty]).code, 2);
 });

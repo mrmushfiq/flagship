@@ -9,7 +9,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { findRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES } from "./lib/project.mjs";
+import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES } from "./lib/project.mjs";
 import { loadChange } from "./lib/change.mjs";
 import { modelTableProblems } from "./lib/models.mjs";
 
@@ -22,15 +22,15 @@ function main(argv) {
   const selfCheck = takeFlag(args, "--self-check");
   if (selfCheck) {
     if (args.length > 0) return usage();
-    const root = rootFlag ? path.resolve(rootFlag) : findRoot();
-    if (!root) return fail("no specs/project.md found here or above; run /flagship:init first, or pass --root");
+    const root = projectRoot(rootFlag);
+    if (!root) return fail("no specs/project.md at --root, or here or above; run /flagship:init first, or pass --root");
     return report(checkRepo(root), "Self-check passed: project.md, constitution.md and state.md parse, and every file has one owner.");
   }
   if (args.length !== 1) return usage();
   const folder = path.resolve(args[0]);
   if (!existsSync(path.join(folder, "proposal.md"))) return fail(`${args[0]}: no proposal.md; is this a change folder?`);
-  const root = rootFlag ? path.resolve(rootFlag) : findRoot(folder);
-  if (!root) return fail("no specs/project.md found above the change folder; pass --root");
+  const root = projectRoot(rootFlag, folder);
+  if (!root) return fail("no specs/project.md at --root or above the change folder");
   return report(checkChange(root, folder, { draft }), `${rel(root, folder)}: passes the mechanical analyze checks.`);
 }
 

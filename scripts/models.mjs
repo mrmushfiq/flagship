@@ -9,7 +9,7 @@
 
 import path from "node:path";
 import { existsSync } from "node:fs";
-import { findRoot, loadProject, ROLES } from "./lib/project.mjs";
+import { findRoot, projectRoot, loadProject, ROLES } from "./lib/project.mjs";
 import { loadChange } from "./lib/change.mjs";
 import { resolveRole, modelTableProblems, claudeModelProblem } from "./lib/models.mjs";
 
@@ -24,7 +24,13 @@ function main(argv) {
   const rootFlag = takeOption(args, "--root");
   if (args.length > 0 || !TARGETS.includes(target) || (role && !ROLES.includes(role))) return usage();
 
-  const root = rootFlag ? path.resolve(rootFlag) : findRoot(changeDir ?? process.cwd());
+  // Without --root, no project.md means Flagship's defaults; a --root that
+  // has none is a mistake.
+  const root = rootFlag ? projectRoot(rootFlag) : findRoot(changeDir ?? process.cwd());
+  if (rootFlag && !root) {
+    console.error(`${rootFlag}: no specs/project.md`);
+    return 2;
+  }
   const project = root ? loadProject(root) : null;
   let change = null;
   if (changeDir) {

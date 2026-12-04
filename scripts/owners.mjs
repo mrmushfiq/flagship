@@ -9,15 +9,15 @@
 // Exit 0: all resolved. 1: unowned files or collisions. 2: usage error.
 
 import path from "node:path";
-import { findRoot, loadProject, resolveOwner, listFiles } from "./lib/project.mjs";
+import { projectRoot, loadProject, resolveOwner, listFiles } from "./lib/project.mjs";
 
 const USAGE = "usage: owners.mjs <path>... | --unowned | --explain <path>...  [--root <dir>]";
 
 function main(argv) {
   const args = [...argv];
   const rootFlag = takeOption(args, "--root");
-  const root = rootFlag ? path.resolve(rootFlag) : findRoot();
-  if (!root) return fail("no specs/project.md found here or above; run /flagship:init first, or pass --root");
+  const root = projectRoot(rootFlag);
+  if (!root) return fail("no specs/project.md at --root, or here or above; run /flagship:init first, or pass --root");
   const project = loadProject(root);
   if (project.problems.length > 0) {
     for (const problem of project.problems) console.log(problem);
