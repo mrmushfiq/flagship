@@ -1,0 +1,86 @@
+import { mkdtempSync, mkdirSync, writeFileSync, cpSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const FIXTURES = path.join(PLUGIN, "test", "fixtures");
+
+/** A temp folder with the given files ({ "a/b.txt": "text" }). */
+export function tempRepo(files = {}) {
+  const root = mkdtempSync(path.join(tmpdir(), "flagship-"));
+  writeFiles(root, files);
+  return root;
+}
+
+export function writeFiles(root, files) {
+  for (const [file, text] of Object.entries(files)) {
+    const full = path.join(root, file);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, text);
+  }
+}
+
+/** A temp copy of a fixture folder. */
+export function copyFixture(name) {
+  const root = mkdtempSync(path.join(tmpdir(), `flagship-${name}-`));
+  cpSync(path.join(FIXTURES, name), root, { recursive: true });
+  return root;
+}
+
+/** Runs a plugin script; returns { code, stdout, stderr }. */
+export function run(script, args = [], options = {}) {
+  const result = spawnSync(process.execPath, [path.join(PLUGIN, "scripts", script), ...args], {
+    encoding: "utf8",
+    cwd: options.cwd ?? PLUGIN,
+    input: options.input,
+    env: { ...process.env, ...options.env },
+  });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/** A specs/project.md with the given Owners rows and High-impact rows. */
+export function projectMd({ owners, highImpact = [], ownerOnly = [], copySources = [], models = [] }) {
+  return [
+    "# Project",
+    "",
+    "## Owners",
+    "Most specific pattern wins. Every file must match a row.",
+    "| Pattern | Owner | Kind |",
+    "|---|---|---|",
+    ...owners.map(([pattern, owner, kind]) => `| ${pattern} | ${owner} | ${kind} |`),
+    "",
+    "## High-impact",
+    "| Area | Paths | Triggers |",
+    "|---|---|---|",
+    ...highImpact.map(([area, paths, triggers]) => `| ${area} | ${paths} | ${triggers} |`),
+    "",
+    "## Owner-only commands",
+    ...ownerOnly.map((command) => `- \`${command}\``),
+    "",
+    "## Copy sources",
+    ...copySources.map((source) => `- \`${source}\``),
+    "",
+    "## Models",
+    "| Role | Claude model | Claude effort | Copilot model | Codex model | Codex effort |",
+    "|---|---|---|---|---|---|",
+    ...models.map((cells) => `| ${cells.join(" | ")} |`),
+    "",
+  ].join("\n");
+}
+
+/** The Owners table from brief section 5.2, used by several tests. */
+export const SAMPLE_OWNERS = [
+  ["`src/components/**`", "frontend-engineer", "client"],
+  ["`src/app/**`", "frontend-engineer", "client"],
+  ["`src/app/api/**`", "backend-engineer", "server"],
+  ["`src/app/**/route.ts`", "backend-engineer", "server"],
+  ["`src/server/**`", "backend-engineer", "server"],
+  ["`db/**`, `drizzle/**`, `prisma/**`", "backend-engineer", "data"],
+  ["`Dockerfile*`, `docker-compose*.yml`, `.github/workflows/**`, `infra/**`", "backend-engineer", "infra"],
+  ["`src/lib/shared/**`", "backend-engineer", "shared"],
+  ["`e2e/**`", "qa-engineer", "tests"],
+  ["`docs/**`, `*.md`", "planner", "docs"],
+  ["`specs/**`", "planner", "specs"],
+];
