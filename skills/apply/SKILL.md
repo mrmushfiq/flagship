@@ -1,0 +1,107 @@
+---
+name: apply
+description: Build an owner-approved change from specs/changes/<id>/ with the checks its tier needs. Commits the spec to flagship/<id>, runs the builders to open a pull request, runs the copy check, review and (tiers 2 and 3) QA and the visual critique, reports, and asks which findings to fix. Never merges.
+argument-hint: <change-id>
+disable-model-invocation: true
+---
+
+Change: $ARGUMENTS
+
+You are the main session. You coordinate; the agents build and check.
+`specs/README.md` is the process; the tier is in `proposal.md`, and a
+tier-1 proposal names its recipe.
+
+**Conventions.** Scripts: `node "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.mjs"`;
+if that path shows unexpanded, the plugin root is two folders above this
+file, or `.flagship/` in a vendored repo. Roles: launch `flagship:<role>`
+in Claude Code with the plugin, `<role>` elsewhere. Models (Claude Code
+only): run `models.mjs --change specs/changes/<id>` once, and for each
+launch pass the role's `launch.model` and `launch.effort` when not null.
+Questions: your question tool, recommended option first, each question
+standing on its own. Use your task list to show progress.
+
+## 1. Ready?
+
+- No change id, or no such folder: list the open changes from
+  `specs/state.md` and ask which one.
+- `proposal.md` Status isn't `Approved`: show in one line what's pending
+  and ask: approve it now (recommended, if the owner has seen it), show
+  it first (runs the "Show the owner" step of `/flagship:propose`), or
+  stop.
+- Run `spec-lint.mjs specs/changes/<id>`. If it fails, say what failed
+  and offer to fix it before building.
+
+## 2. Branch
+
+In the main checkout, with a clean tree apart from untracked drafts:
+`git fetch origin`, `git switch -c flagship/<id> origin/main`,
+`git add specs/changes/<id>` and nothing else, commit "Add the <title>
+spec", `git push -u origin flagship/<id>`, `git switch main`. Set the
+change's step in `specs/state.md` to "build".
+
+## 3. Build
+
+Read `tasks.md`. Launch the builder that owns the first tasks with: the
+change id, the branch, the exact files to read (tier 1: the recipe and
+the last change's diff), and "do your tasks in `tasks.md`, then open the
+pull request".
+- If both builders have tasks, run them one after the other on the same
+  branch; the second pushes to the open pull request. In Claude Code, run
+  them in parallel only when every task of one is `[P]` against the
+  other's. In Copilot, always one at a time, in the main checkout.
+- A builder whose tasks touch a high-impact area runs on the
+  `builder (high-impact)` model; `models.mjs` resolves it.
+- If a builder stops because its tier doesn't cover the change (a
+  high-impact path, a gap in the recipe), stop and ask the owner to move
+  up a tier. Moving up returns to `/flagship:propose` for the missing
+  steps.
+
+## 4. Copy check
+
+If the change has `copy.md`, run `check-copy.mjs <copy.md>` against the
+pull request branch (the builder's worktree, or a fetched checkout). A
+missing or changed string goes back to the builder before review.
+
+## 5. Check
+
+When the pull request is open, the full check is green and the copy check
+passes, launch in one go:
+- Tier 1: `code-reviewer`, told to read the diff against the recipe only.
+  No QA.
+- Tier 2: `code-reviewer` and `qa-engineer`, plus `ux-designer` in
+  critique mode if the change has `design-ux.md` or alters a screen.
+- Tier 3: the tier-2 set, plus `architect` as a second reviewer.
+
+Set the step in `specs/state.md` to "review".
+
+## 6. Report and ask
+
+One screen: the pull request link and CI (`gh pr checks <n>`), the copy
+check result, findings from each checker by severity (merged and
+deduplicated), QA's acceptance map and gaps, and screenshot paths. Set
+the step to "your call on fixes". Then ask:
+- **Fix these findings** (multi-select which): the builder fixes them on
+  the same pull request, the checks that cover them run again, and you
+  report again. Each fix round is its own yes.
+- **Looks good, I'll merge it.**
+- **Stop for now.**
+
+Never merge, push to `main`, or start a fix without the owner's yes.
+
+## After the merge
+
+When the owner says it merged (or `/flagship:next` finds it merged):
+`git switch main && git pull`, then remove this change's worktrees and
+local branches (`git worktree list`, `git worktree remove`,
+`git branch -d`). Check that `specs/state.md` on `main` lists the change
+under Recently merged; fix it if the closing task missed it. For tiers 2
+and 3, run `doc-sync` and report what it finds. Then:
+- if this was a tier-2 change of a kind that could repeat, offer
+  `/flagship:recipe <archived-folder>`;
+- offer the top item under Next in `specs/state.md` as the next goal.
+
+## Next
+
+End with three lines: where things stand in plain words, what the owner
+needs to decide (if anything), and one recommended next action as a
+ready-to-run command, plus at most two alternatives.
