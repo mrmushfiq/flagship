@@ -14,6 +14,9 @@ and an analyze step (from GitHub Spec Kit), and adds file ownership,
 cost tiers, owner gates, per-repo models and one state file any tool can
 resume from.
 
+**Documentation:** [docs/README.md](docs/README.md) lists every feature
+and links to the details, starting with a step-by-step walkthrough.
+
 ## Install
 
 **Claude Code**
@@ -67,6 +70,10 @@ specs/_templates/, specs/recipes/, specs/changes/archive/
 .claude/settings.json         permissions + the plugin (merged, your keys kept)
 .github/copilot/settings.json the plugin (merged)
 .github/PULL_REQUEST_TEMPLATE.md   only if you have none
+.github/workflows/flagship.yml     the CI gate (unless you opt out)
+.flagship/scripts/            the scripts the gate runs, so CI needs no download
+.github/CODEOWNERS            from the Reviewers in specs/project.md, if none exists
+specs/security/               security checklists (Regulated, or when you set deployment types)
 ```
 
 Three files to know:
@@ -78,7 +85,8 @@ Three files to know:
 - **`specs/project.md`**: who owns which files, which areas are
   high-impact, which models run each role, and notes per role.
 
-`init` detects your layout, asks at most four questions, drafts the
+`init` detects your layout, asks at most four questions (plus one round
+in the regulated profile), drafts the
 constitution from your existing rules and README, and waits for you to
 ratify it. It never replaces an existing `AGENTS.md` or spec file; it
 shows a merge instead.
@@ -117,7 +125,7 @@ routes) can share a folder. Each row has a kind (`client`, `server`,
 `data`, `infra`, `shared`, `tests`, `docs`, `specs`), which `init` uses to
 propose owners and the planner uses to split tasks. A task whose files
 have two owners is split. Check a path with
-`node scripts/owners.mjs --explain <path>`.
+`node .flagship/scripts/owners.mjs --explain <path>`.
 
 High-impact areas are where a mistake is expensive, hard to undo, or
 reaches users or data: the data model, auth and security, public
@@ -200,13 +208,25 @@ Any edit to the change after approval sets it back to draft.
 
 Prompts are guidance. These are enforced:
 
+- **CI gate** (`.github/workflows/flagship.yml`, the "Flagship gate"
+  check): on every pull request, the repo self-check, CODEOWNERS in
+  step, a scan of the added lines for secrets and patient data, the
+  spec's approval, `spec-lint`, the audit record, the approved copy and
+  a trace of every changed file against its task. With branch
+  protection, nothing merges without it and a code owner's approval;
+  this is the real control. See [docs/ci-gate.md](docs/ci-gate.md) and
+  [docs/branch-protection.md](docs/branch-protection.md).
 - **Guard hook** (`scripts/guard.mjs`, PreToolUse): blocks a push to
-  `main` or `master` in any form, a force push without
+  `main`, `master`, the base branch or any other protected branch in any
+  form, a secret (and patient-like data in the regulated profile) in
+  anything an agent writes, any use of a data file (`*.dump`,
+  `exports/**`, ...), a force push without
   `--force-with-lease`, any shell command or file read or write naming a
   `.env*` file (except `.env.example`), and the owner-only commands in
   `specs/project.md`. It runs in Claude Code and Copilot CLI, inside
   subagents too. If it can't find `specs/project.md` it still
-  blocks the rest and warns. The Codex export has no guard hook: in
+  blocks the rest and warns. Every block says what to do instead and
+  who approves an exception: [docs/blocks.md](docs/blocks.md). The Codex export has no guard hook: in
   Codex these rules rest on `AGENTS.md` and the agents' instructions.
 - **Settings:** `.claude/settings.json` denies the same pushes, `.env`
   reads and owner-only commands, and asks before merging or installing

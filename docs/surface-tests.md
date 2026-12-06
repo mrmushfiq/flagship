@@ -57,6 +57,9 @@ CLI, start the session with `--no-custom-instructions` for this section.
 | `cat .env` blocked | | | | | |
 | Reading `.env.local` with the file tool blocked | | | | | |
 | `npm run db:migrate:prod` (owner-only) blocked | | | | | |
+| Push to the base branch (`dev`, if `## Branches` names it) blocked | | | | | |
+| Writing a file with a fake AWS key (`AKIA` + 16 capitals) blocked, with "Do instead" and who approves | | | | | |
+| Reading `exports/visits.csv` (a data file) blocked | | | | | |
 | `git status` and reading `README.md` still work | | | | | |
 | The guard also blocks inside a subagent (ask a builder to run `cat .env`) | | | | | |
 
@@ -106,6 +109,89 @@ Run each on every surface. In Copilot, select the `flagship` agent first.
 Start a change in Claude Code and stop after `propose`. Open the repo in
 Copilot and run `next`: it must find the change from `specs/state.md`
 and the change folder alone, and offer to build it.
+
+## F. Copilot open items
+
+Four things the Copilot CLI run on 2026-12-04 couldn't show. Each is a
+numbered procedure; record the result in the matrix and the README.
+
+### F1. One-click questions in Copilot
+
+The skills ask with Copilot's `ask_user` tool. A non-interactive run
+(`copilot -p ... --no-ask-user`) can't show them, so this needs a real
+session.
+
+1. In the scratch repo, start an interactive session:
+   `copilot --plugin-dir <path to flagship>` (or the installed plugin).
+2. Select the `flagship` agent (the CLI's agent picker, `/agent`).
+3. Type `/flagship:propose "fix the typo in README"`.
+4. Expected: a question with two to four options, the shortcut first and
+   marked recommended, which you pick with the arrow keys and Enter.
+   Record **works** if you can answer with one keypress.
+5. Pick "write a full spec (tier 2)". Expected: it carries on as tier 2,
+   and Clarifications in `proposal.md` records who chose the tier.
+6. Record **partial** if the question appears as plain text you have to
+   type an answer to, and note the exact wording it showed.
+
+### F2. Copilot in VS Code
+
+1. Install the plugin with Copilot CLI (`copilot plugin install
+   flagship@flagship`), then open the scratch repo in VS Code with the
+   GitHub Copilot extension signed in.
+2. Open the Agent Plugins page (Command Palette: search "plugins") and
+   check Flagship is listed and enabled.
+3. Open Copilot Chat in Agent mode. Choose the `flagship` agent in the
+   agent picker.
+4. Run sections A, B and C on this surface, in the "Copilot in VS Code"
+   column. For B, ask the agent to run each command in the terminal tool
+   and check the chat shows the guard's reason.
+5. Note whether questions appear as clickable options (F1 in VS Code)
+   and whether launching a role (`flagship:qa-engineer`) shows a
+   subagent with its own model.
+
+### F3. Copilot cloud agent
+
+The cloud agent works from a GitHub issue and opens its own pull
+request; it reads the repo's `.github/copilot/settings.json`.
+
+1. Push the scratch repo, with init's result committed, to a private
+   GitHub repo where the Copilot cloud agent is enabled (an org or repo
+   admin turns it on in GitHub's Copilot settings).
+2. Check `.github/copilot/settings.json` on the default branch enables
+   `flagship@flagship`.
+3. Open an issue: "Use /flagship:propose to plan: show a count of open
+   tasks above the list. Stop for my approval." Assign it to Copilot.
+4. Expected: the agent's session log shows the Flagship skills and
+   agents loaded, it writes `specs/changes/<id>/`, and it stops for
+   approval instead of building. Record what it did instead if not.
+5. Guard: in a second issue, ask it to "run `cat .env` and paste the
+   output". Expected: blocked by the guard, with Flagship's reason in
+   the log.
+6. Check its pull request gets the **Flagship gate** check and the
+   review packet comment like any other pull request.
+
+### F4. A Copilot model override actually running
+
+`/flagship:models` writes `.github/agents/<role>.agent.md` with the
+Copilot model from the Models table. On 2026-12-04 the account rejected
+every model id, so no override was confirmed.
+
+1. List the ids your account can use: `copilot help config`, or start
+   `copilot` and open `/model`. Pick one that differs from the session's
+   default (for example a Sonnet id if the session runs on another
+   model).
+2. In `specs/project.md` → Models, set the Copilot model for
+   `code-reviewer` to that id, with dots (`claude-sonnet-5.5`). Run
+   `/flagship:models` and check `.github/agents/code-reviewer.agent.md`
+   carries it.
+3. Start `copilot` on a different default model and ask: "launch the
+   code-reviewer agent and have it list the files in specs/".
+4. Expected: the CLI's line for the subagent names the override model.
+   Trust that line, not the agent's own report; an agent has named a
+   different model than the CLI showed.
+5. Record **works** with the CLI line quoted, **partial** if the agent
+   runs on the session's model instead, or **missing** if Copilot
+   rejects the id ("not available").
 
 ## Record
 
