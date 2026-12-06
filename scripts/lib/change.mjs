@@ -45,6 +45,7 @@ export function parseProposal(text) {
   const status = find("Status");
   const copy = find("Copy");
   const models = find("Models");
+  const target = find("Pull request into");
   return {
     tier: tier ? Number(tier.value.match(/\d/)?.[0] ?? NaN) : null,
     tierLine: tier?.line ?? null,
@@ -53,6 +54,8 @@ export function parseProposal(text) {
     approved: status ? /^Approved\b/i.test(status.value) : false,
     copy: copy ? /^yes\b/i.test(copy.value) : false,
     copyLine: copy?.line ?? null,
+    // The branch this change's pull request targets, when not the repo's base.
+    target: target ? target.value.replace(/`/g, "").match(/^[\w./-]+/)?.[0] ?? null : null,
     models: models ? parseModelEscalations(models.value) : {},
     modelsLine: models?.line ?? null,
   };

@@ -22,3 +22,10 @@ First version.
   gate. `codeowners --protection` prints the branch-protection command
   for an admin. The regulated profile requires reviewers on high-impact
   areas and on the files that hold rules.
+- Branches: `init` finds a `dev` branch and records it as the base in
+  `specs/project.md`; branches start from it and pull requests go into
+  it, unless a change names another target (a hotfix into `main`). The
+  guard and the settings deny pushes to every protected branch.
+  `branches` tells the skills where you are; `apply` asks before
+  switching your checkout (`git config flagship.switch`), and `next`
+  reminds you to merge a hotfix back.

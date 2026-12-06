@@ -31,6 +31,7 @@
 .agents/skills/flagship-next/SKILL.md
 .agents/skills/flagship-propose/SKILL.md
 .agents/skills/flagship-recipe/SKILL.md
+.flagship/scripts/branches.mjs
 .flagship/scripts/build-copilot.mjs
 .flagship/scripts/check-copy.mjs
 .flagship/scripts/codeowners.mjs

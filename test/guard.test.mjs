@@ -105,3 +105,15 @@ test("guard passes the call on unreadable input instead of crashing", () => {
   assertAllowed(result);
   assert.match(result.stderr, /could not read the hook input/);
 });
+
+test("guard blocks pushes to the base and other protected branches from specs/project.md", () => {
+  const dev = tempRepo({
+    "specs/project.md": projectMd({ owners: SAMPLE_OWNERS, branches: ["Pull requests go to: `dev`", "Protected: `main`, `dev`, `staging`"] }),
+  });
+  execFileSync("git", ["init", "-q", "-b", "dev"], { cwd: dev });
+  const at = (command) => run("guard.mjs", [], { input: JSON.stringify(shell.claude(command, dev)), cwd: dev });
+  assertBlocked(at("git push origin dev"), /pushing to dev is blocked: it is protected .*open a pull request into dev/);
+  assertBlocked(at("git push origin HEAD:staging"), /pushing to staging is blocked/);
+  assertBlocked(at("git push"), /you are on dev, which is protected/);
+  assertAllowed(at("git push -u origin flagship/add-x"));
+});

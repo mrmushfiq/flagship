@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { listFiles, loadProject as loadProjectText, ROLES, KINDS, PROFILES, RULE_FILES } from "./lib/project.mjs";
 import { generate as generateCodeowners } from "./codeowners.mjs";
+import { detect as detectBranches } from "./branches.mjs";
 import { compile } from "./lib/glob.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -162,6 +163,7 @@ function detect(root) {
     handoffDocs: files.filter((file) => /(handoff|hand-off|status|todo|roadmap)[^/]*\.md$/i.test(file) && !file.startsWith("specs/")),
   };
 
+  const branches = detectBranches(root);
   return {
     root,
     packageManager,
@@ -177,6 +179,7 @@ function detect(root) {
       ...owners.filter((row) => !row.owner).map((row) => `Who owns ${row.patterns.join(", ")} (shared)?`),
       ...unassigned.map((group) => `Who owns ${group.pattern} (${group.files} files no row covers)?`),
       ...commands.unsure.map((name) => `What is the ${name} command?`),
+      ...(branches.question ? [branches.question] : []),
     ],
     answers: {
       project: pkg?.name ?? path.basename(root),
@@ -192,6 +195,7 @@ function detect(root) {
       roleNotes: {},
       areaRules: [],
       ci: true,
+      branches: { base: branches.base, protected: branches.protected },
       profile: "standard",
       ruleReviewers: [],
     },
@@ -370,6 +374,8 @@ function write(root, answers, { dryRun }) {
       .filter(Boolean)
       .join(", ");
   const secretFiles = (answers.secretFiles ?? [".env"]).map((file) => `\`${file}\``).join(", ");
+  const base = answers.branches?.base ?? "main";
+  const protectedBranches = protectedList(answers);
 
   writeNew(
     "AGENTS.md",
@@ -380,6 +386,8 @@ function write(root, answers, { dryRun }) {
       commands: commandRows.map(([name, command]) => `| ${name} | \`${command}\` |`).join("\n") || "| <check> | `<command>` |",
       fullCheck: fullCheck || "<the checks, in order>",
       portRange: answers.portRange ?? "3100 to 3199",
+      base,
+      protectedList: protectedBranches.map((name) => `\`${name}\``).join(", ").replace(/, ([^,]+)$/, " or $1"),
       secretFiles: `${secretFiles} or any other \`.env*\` file except \`.env.example\``,
       ownerOnlyLine: (answers.ownerOnly ?? []).length > 0 ? `- Owner-only commands, never run by an agent: ${answers.ownerOnly.map((c) => `\`${c}\``).join(", ")}.` : "",
     }).replace(/\n{3,}/g, "\n\n"),
@@ -402,6 +410,8 @@ function write(root, answers, { dryRun }) {
     fill("specs/project.md", {
       project: answers.project,
       profile,
+      base,
+      protected: protectedBranches.map((name) => `\`${name}\``).join(", "),
       owners: ownerRows(answers, profile)
         .map((row) => `| ${row.patterns.map((p) => `\`${p}\``).join(", ")} | ${row.owner} | ${row.kind} | ${(row.reviewers ?? []).join(" ")} |`)
         .join("\n"),
@@ -473,6 +483,11 @@ function write(root, answers, { dryRun }) {
     console.log("Print the exact command with: node .flagship/scripts/codeowners.mjs --protection");
   }
   return 0;
+}
+
+/** main, master, the base and any other protected branch, in that order. */
+function protectedList(answers) {
+  return [...new Set(["main", "master", answers.branches?.base ?? "main", ...(answers.branches?.protected ?? [])])];
 }
 
 /**
@@ -576,8 +591,7 @@ function claudeSettings(answers) {
         "Bash(cat .env*)",
         // Not "main:*": Claude Code reads a trailing ":*" as prefix syntax and
         // then doesn't expand the other "*", so that rule would never match.
-        "Bash(git push * main)", "Bash(git push * *:main)", "Bash(git push * *:refs/heads/main)",
-        "Bash(git push * master)", "Bash(git push * *:master)", "Bash(git push * *:refs/heads/master)",
+        ...protectedList(answers).flatMap((name) => [`Bash(git push * ${name})`, `Bash(git push * *:${name})`, `Bash(git push * *:refs/heads/${name})`]),
         "Bash(git push --force *)", "Bash(git push -f *)",
         ...(answers.ownerOnly ?? []).map((command) => `Bash(${command}*)`),
       ],

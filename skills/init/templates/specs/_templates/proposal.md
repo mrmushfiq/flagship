@@ -26,6 +26,7 @@ we'll know it worked.>
 - **Copy:** <yes, see `copy.md` | none>
 - **Look:** <yes, see `design-ux.md` | none>
 - **Models:** <escalations for the owner to approve with this spec, e.g. `backend-engineer: opus high` | none>
+- **Pull request into:** `<the base branch from specs/project.md, or another the owner chose, such as main for a hotfix>`
 
 ## Decisions this relies on
 

@@ -33,7 +33,11 @@ lists; they feed the constitution and the state file.
    paths, pre-selected as `answers.highImpact` marks them; Money only
    when billing code was found. Mention that the owner can add areas or
    name high-value pages.
-3. **Check commands**, only if detection left one blank or unsure.
+3. **Check commands**, only if detection left one blank or unsure, and
+   the **base branch** when detection asks (`answers.branches`: a `dev`
+   or `develop` branch was found, so pull requests would go there and
+   branches start from it; or there were two candidates). Confirm once;
+   it isn't asked again per change.
 4. **Owner-only commands and secret files**: commands no agent may run
    (production migrations, deploys, `terraform apply`) and files holding
    secrets (default `.env`, `.env.local`). Ask in the same round:

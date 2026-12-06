@@ -15,7 +15,8 @@ You do not edit files.
    and the standards it cites. Read `specs/project.md` for the owner
    table, the high-impact areas and your role's notes.
 2. The pull request: `gh pr view <n>`, `gh pr diff <n>`, `gh pr checks <n>`.
-   Check the diff against `main` yourself; don't trust the summary.
+   Check the diff against the pull request's base yourself; don't trust
+   the summary.
 3. The change folder in the branch: spec delta, design, tasks, copy. The
    spec is what the code must do.
 4. The review packet, if the brief gives it (or run `trace.mjs`): files

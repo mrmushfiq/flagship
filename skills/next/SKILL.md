@@ -24,6 +24,8 @@ Stop there.
   `proposal.md`'s Status and tier
 - `git status --short`, `git branch --show-current`, and
   `git log --oneline -10`
+- `branches.mjs` (with `--change <id>` for the change in flight): the
+  base, your branch, and `backMerge`
 - open pull requests: `gh pr list --state open` (and
   `gh pr list --state merged --limit 10`), if `gh` is available
 
@@ -34,7 +36,12 @@ anything that doesn't match:
 - a merged pull request still listed under Now,
 - a change folder missing from `specs/state.md`, or a row with no folder,
 - an approved change with no branch, or a branch with no pull request,
-- uncommitted work on `main`.
+- uncommitted work on a protected branch (`main`, the base),
+- your branch isn't the branch of the change you're working on ("You are
+  on `main`; the change is on `flagship/<id>`"); offer the switch the way
+  `/flagship:apply` does,
+- `backMerge`: `main` has a hotfix the base lacks; a person opens a pull
+  request from `main` into the base.
 
 If `specs/state.md` is wrong, show the fix as a diff and ask before
 writing it.

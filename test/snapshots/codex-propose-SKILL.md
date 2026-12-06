@@ -58,11 +58,14 @@ to move up. Never move down without asking.
 
 ## Tier 0: tiny
 
-On `flagship/<change-id>` from `origin/main`, make the change, run the
-checks it can affect (from `AGENTS.md`), add a line under Recently merged
-in `specs/state.md` dated the expected merge day, push, and open a pull
-request with the template ("tier 0", why, who chose the shortcut). Then
-the Next block.
+Run `branches.mjs` for the base. On `flagship/<change-id>` from
+`origin/<base>`, make the change, run the checks it can affect (from
+`AGENTS.md`), add a line under Recently merged in `specs/state.md` dated
+the expected merge day, push, and open a pull request into the base
+(`gh pr create --base <base>`) with the template ("tier 0", why, who
+chose the shortcut). A hotfix the owner wants in `main` instead goes
+into `main`, and the report reminds them to merge `main` back into the
+base. Then the Next block.
 
 ## Tier 1: recipe
 
@@ -107,6 +110,10 @@ it.
 
 One screen:
 - the tier and why, the change id and folder path,
+- where the pull request goes: "pull request into `<target>`", from
+  proposal.md's "Pull request into" (the repo's base unless the owner
+  chose another, such as `main` for a hotfix; record that choice there
+  and under Clarifications),
 - what will change, as a short list,
 - every word of `copy.md` in full (the owner approves copy by reading
   it),

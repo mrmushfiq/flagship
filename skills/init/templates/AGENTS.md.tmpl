@@ -27,14 +27,15 @@ server when done.
 
 - Never print, log or commit secrets. Never read {{secretFiles}}.
 - Don't query production data.
-- No push to `main`. Work on a `flagship/<change-id>` branch and open a
-  pull request. Only the owner merges.
+- No push to {{protectedList}}. Work on a `flagship/<change-id>` branch
+  and open a pull request. Only the owner merges.
 - No new dependency without a one-line justification in the pull request.
 {{ownerOnlyLine}}
 
 ## Pull requests
 
-Branch `flagship/<change-id>` from `origin/main`. Fill in
+Branch `flagship/<change-id>` from `origin/{{base}}` and open the pull
+request into `{{base}}` (`gh pr create --base {{base}}`). Fill in
 `.github/PULL_REQUEST_TEMPLATE.md`. Commit messages are imperative and
 say why.
 

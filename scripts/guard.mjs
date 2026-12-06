@@ -2,7 +2,8 @@
 // PreToolUse guard for Claude Code and GitHub Copilot.
 //
 // Reads the hook input on stdin and blocks:
-// - git push to main or master, in any form,
+// - git push to main, master or a branch listed under "Protected" in the
+//   "## Branches" section of specs/project.md (such as dev), in any form,
 // - git push --force or -f without --force-with-lease,
 // - shell commands that name a .env* file (except .env.example),
 // - any command listed under "Owner-only commands" in specs/project.md,
@@ -23,7 +24,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-const PROTECTED = new Set(["main", "master"]);
+const ALWAYS_PROTECTED = ["main", "master"];
 
 function main() {
   let input;
@@ -73,18 +74,20 @@ function checkCommand(command, cwd) {
   const envFile = envFileIn(command);
   if (envFile) return `flagship guard: the command names ${envFile}, which may hold secrets; agents don't read .env files (only .env.example).`;
 
+  const root = findRoot(cwd);
+  const branches = root ? branchesOf(root) : { base: "main", protected: new Set(ALWAYS_PROTECTED) };
   for (const segment of segments(command)) {
-    const push = gitPush(segment);
+    const push = gitPush(segment, branches.protected);
     if (!push) continue;
+    const fix = `push a flagship/<change-id> branch and open a pull request into ${branches.base}; a person merges it.`;
     if (push.force) return "flagship guard: force pushes are blocked; use --force-with-lease on your own branch.";
-    if (push.all) return "flagship guard: git push --all or --mirror would push main; push your branch by name.";
-    if (push.target && PROTECTED.has(push.target)) return `flagship guard: pushing to ${push.target} is blocked; push flagship/<change-id> and open a pull request.`;
-    if (!push.target && PROTECTED.has(currentBranch(cwd))) {
-      return `flagship guard: you are on ${currentBranch(cwd)}, so this push would update it; push a flagship/<change-id> branch instead.`;
+    if (push.all) return "flagship guard: git push --all or --mirror would push protected branches; push your branch by name.";
+    if (push.target && branches.protected.has(push.target)) return `flagship guard: pushing to ${push.target} is blocked: it is protected (specs/project.md, Branches); ${fix}`;
+    if (!push.target && branches.protected.has(currentBranch(cwd))) {
+      return `flagship guard: you are on ${currentBranch(cwd)}, which is protected, so this push would update it; ${fix}`;
     }
   }
 
-  const root = findRoot(cwd);
   if (!root) {
     warn("flagship guard: no specs/project.md found, so owner-only commands are not checked");
     return null;
@@ -104,7 +107,7 @@ function segments(command) {
 }
 
 /** Parses `git ... push ...`; returns null when the segment isn't a push. */
-function gitPush(segment) {
+function gitPush(segment, protectedBranches) {
   const words = tokenize(segment);
   let i = 0;
   while (i < words.length && (/^\w+=/.test(words[i]) || words[i] === "sudo" || words[i] === "command")) i++;
@@ -126,7 +129,7 @@ function gitPush(segment) {
   let target = null;
   for (const refspec of refspecs) {
     const destination = refspec.replace(/^\+/, "").split(":").at(-1).replace(/^refs\/heads\//, "");
-    if (PROTECTED.has(destination)) {
+    if (protectedBranches.has(destination)) {
       target = destination;
       break;
     }
@@ -181,6 +184,29 @@ function findRoot(start) {
     if (parent === dir) return null;
     dir = parent;
   }
+}
+
+/** The base and protected branches from "## Branches" in specs/project.md. */
+function branchesOf(root) {
+  const lines = sectionLines(root, "Branches");
+  const value = (label) => {
+    const line = lines.find((item) => new RegExp(`^\\s*[-*] ${label}:`, "i").test(item));
+    return line ? [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]) : [];
+  };
+  const base = value("Pull requests go to")[0] ?? "main";
+  return { base, protected: new Set([...ALWAYS_PROTECTED, base, ...value("Protected")]) };
+}
+
+function sectionLines(root, title) {
+  const text = readFileSync(path.join(root, "specs", "project.md"), "utf8");
+  const start = text.search(new RegExp(`^## ${title}\\s*$`, "m"));
+  if (start === -1) return [];
+  const out = [];
+  for (const line of text.slice(start).split("\n").slice(1)) {
+    if (/^#{1,2} /.test(line)) break;
+    out.push(line);
+  }
+  return out;
 }
 
 function ownerOnlyCommands(root) {

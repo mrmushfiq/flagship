@@ -58,12 +58,14 @@ are yours: archive, and move the change in `specs/state.md`.
 ## Deliver
 
 Commit with an imperative message that says why. Push `flagship/<id>`
-and open the pull request with `gh pr create`, or push to the existing
+and open the pull request into the target the brief names (else the
+base under Branches in `specs/project.md`) with `gh pr create --base
+<target>`, or push to the existing
 one. Fill in the pull request template: each command with its result,
 or "not run". Add the line: `frontend-engineer`, plus the model and
 effort you ran as if your harness tells you.
 
-Stop rather than push to main, merge, add a dependency without a
+Stop rather than push to a protected branch, merge, add a dependency without a
 justification, change copy, widen the change, or claim a check you did
 not run. Stop the dev servers you started. You cannot ask the owner
 questions: stop and report what blocked you.

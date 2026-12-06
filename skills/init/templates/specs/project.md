@@ -9,6 +9,14 @@ are.
 `standard` or `regulated`. Regulated turns on the stricter checks: every
 high-impact area and every file that holds rules needs human reviewers.
 
+## Branches
+- Pull requests go to: `{{base}}`
+- Protected: {{protected}}
+
+Branches start from the base, and pull requests target it. Agents never
+push to a protected branch. Promotion between them (such as `dev` to
+`main`) is a pull request a person opens.
+
 ## Owners
 Most specific pattern wins. Every file must match a row.
 | Pattern | Owner | Kind | Reviewers |

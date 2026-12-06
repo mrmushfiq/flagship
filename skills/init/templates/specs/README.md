@@ -46,11 +46,11 @@ product.
 | 4. Visual | `ux-designer` | `design-ux.md` | Only if the look changes |
 | 5. Analyze | main session runs `spec-lint`; `architect` for high-impact changes | findings fixed in the folder | Checklist below passes |
 | 6. Approve | owner | `Status: Approved <date> by owner` in `proposal.md` | **Owner** |
-| 7. Branch | main session | spec committed on `flagship/<change-id>` and pushed | |
+| 7. Branch | main session | spec committed on `flagship/<change-id>` (from the base in `specs/project.md`) and pushed | |
 | 8. Build | `frontend-engineer`, `backend-engineer` | pull request | Full check green |
 | 9. Check | `code-reviewer`, `qa-engineer`, `ux-designer` (visual) | review, acceptance map, critique | |
 | 10. Fix | builder | commits on the same pull request | **Owner** approves each fix round |
-| 11. Merge | owner | merged to `main` | **Owner** |
+| 11. Merge | owner, plus a reviewer from CODEOWNERS when one is named | merged into the base | **Owner** |
 | 12. Tidy | main session, `doc-sync` | worktrees removed, docs checked | |
 
 The archive happens inside the pull request (the closing tasks), so

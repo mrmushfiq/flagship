@@ -61,13 +61,15 @@ change in `specs/state.md`.
 ## Deliver
 
 Commit with an imperative message that says why. Push `flagship/<id>`
-and open the pull request with `gh pr create`, or push to the existing
+and open the pull request into the target the brief names (else the
+base under Branches in `specs/project.md`) with `gh pr create --base
+<target>`, or push to the existing
 one. Fill in the pull request template: each command with its result, or
 "not run". For data changes, say how existing data is upgraded and how
 to recover. Add the line: `backend-engineer`, plus the model and effort
 you ran as if your harness tells you.
 
-Stop rather than push to main, merge, run an owner-only command, read
+Stop rather than push to a protected branch, merge, run an owner-only command, read
 production data, apply infrastructure, add a dependency without a
 justification, widen the change, or claim a check you did not run. You
 cannot ask the owner questions: stop and report what blocked you.
