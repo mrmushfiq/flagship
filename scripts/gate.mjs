@@ -8,7 +8,8 @@
 //       Posts the packet as one pull request comment, or updates the one
 //       posted before (needs gh and GH_TOKEN; GITHUB_REPOSITORY names the repo).
 //
-// Checks, in order: the repo self-check; the change's spec is approved;
+// Checks, in order: the repo self-check; CODEOWNERS matches the Reviewers
+// in specs/project.md; the change's spec is approved;
 // spec-lint on the change folder; check-copy when it has copy.md; and the
 // trace (every changed file has an owner and a task, every requirement a
 // test). A pull request with no change folder is tier 0: only the
@@ -68,6 +69,9 @@ export function gate(root, project, { base, head, headRef }) {
 
   const self = script("spec-lint.mjs", ["--self-check", "--root", root]);
   add("Repo self-check", self.code === 0 ? "pass" : "fail", self.output, "Fix `specs/project.md`, `specs/constitution.md` or `specs/state.md` as listed; an unowned file needs an Owners row.");
+
+  const owners = script("codeowners.mjs", ["--check", "--root", root]);
+  add("CODEOWNERS in step", owners.code === 0 ? "pass" : "fail", owners.output, "Change reviewers only in `specs/project.md`, then run `node .flagship/scripts/codeowners.mjs --write` and commit `.github/CODEOWNERS` in the same pull request.");
 
   const { folder, slice } = locateChange(root, base, head, headRef);
   const change = folder ? loadChange(folder) : null;

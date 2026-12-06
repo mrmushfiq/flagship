@@ -17,3 +17,8 @@ First version.
   `gate` runs it with the approval, spec-lint and copy checks on every
   pull request. `init` writes the workflow and copies the scripts into
   `.flagship/scripts/`.
+- Human reviewers: a Reviewers column in the Owners and High-impact
+  tables becomes `.github/CODEOWNERS` (`codeowners`), checked by the
+  gate. `codeowners --protection` prints the branch-protection command
+  for an admin. The regulated profile requires reviewers on high-impact
+  areas and on the files that hold rules.

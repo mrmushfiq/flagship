@@ -16,7 +16,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { listFiles, ROLES, KINDS } from "./lib/project.mjs";
+import { listFiles, loadProject as loadProjectText, ROLES, KINDS, PROFILES, RULE_FILES } from "./lib/project.mjs";
+import { generate as generateCodeowners } from "./codeowners.mjs";
 import { compile } from "./lib/glob.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -156,6 +157,7 @@ function detect(root) {
     copilotSettings: has(".github/copilot/settings.json"),
     specs: has("specs/README.md") || has("specs/project.md"),
     prTemplate: has(".github/PULL_REQUEST_TEMPLATE.md") || has(".github/pull_request_template.md"),
+    codeowners: has(".github/CODEOWNERS") || has("CODEOWNERS") || has("docs/CODEOWNERS"),
     ruleFiles: files.filter((file) => /^(\.cursor\/rules\/|\.claude\/rules\/|\.github\/instructions\/)|^\.github\/copilot-instructions\.md$|^\.cursorrules$|^CONTRIBUTING\.md$/.test(file)),
     handoffDocs: files.filter((file) => /(handoff|hand-off|status|todo|roadmap)[^/]*\.md$/i.test(file) && !file.startsWith("specs/")),
   };
@@ -190,6 +192,8 @@ function detect(root) {
       roleNotes: {},
       areaRules: [],
       ci: true,
+      profile: "standard",
+      ruleReviewers: [],
     },
   };
 }
@@ -391,15 +395,19 @@ function write(root, answers, { dryRun }) {
     actions.push("same   CLAUDE.md (already imports @AGENTS.md)");
   }
 
+  const profile = answers.profile ?? "standard";
   writeNew("specs/README.md", fill("specs/README.md", { capabilities: list(answers.capabilities, "none yet") }));
   writeNew(
     "specs/project.md",
     fill("specs/project.md", {
       project: answers.project,
-      owners: answers.owners.map((row) => `| ${row.patterns.map((p) => `\`${p}\``).join(", ")} | ${row.owner} | ${row.kind} |`).join("\n"),
+      profile,
+      owners: ownerRows(answers, profile)
+        .map((row) => `| ${row.patterns.map((p) => `\`${p}\``).join(", ")} | ${row.owner} | ${row.kind} | ${(row.reviewers ?? []).join(" ")} |`)
+        .join("\n"),
       highImpact: (answers.highImpact ?? [])
         .filter((area) => area.selected !== false)
-        .map((area) => `| ${area.area} | ${(area.paths ?? []).map((p) => `\`${p}\``).join(", ")} | ${area.triggers ?? ""} |`)
+        .map((area) => `| ${area.area} | ${(area.paths ?? []).map((p) => `\`${p}\``).join(", ")} | ${area.triggers ?? ""} | ${(area.reviewers ?? []).join(" ")} |`)
         .join("\n"),
       ownerOnly: bulletList(answers.ownerOnly, "(none yet)"),
       copySources: bulletList(answers.copySources, "(none yet: add the files or folders that hold user-facing strings)"),
@@ -443,13 +451,48 @@ function write(root, answers, { dryRun }) {
     writeNew(".github/workflows/flagship.yml", fill(".github/workflows/flagship.yml", {}));
     copyScripts(root, actions, dryRun);
   }
+  // CODEOWNERS from the Reviewers just written. GitHub reads the first of
+  // .github/, the root and docs/, so any existing one is kept.
+  const existingOwners = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"].find((file) => existsSync(path.join(root, file)));
+  if (existingOwners) {
+    actions.push(`keep   ${existingOwners} (exists; codeowners.mjs prints the proposed file to merge)`);
+  } else if (!dryRun) {
+    const { text } = generateCodeowners(loadProjectText(root));
+    if (text) writeNew(".github/CODEOWNERS", text);
+  } else if (ownerRows(answers, profile).some((row) => row.reviewers.length > 0) || (answers.highImpact ?? []).some((area) => (area.reviewers ?? []).length > 0)) {
+    actions.push("create .github/CODEOWNERS (from the Reviewers)");
+  }
 
   mergeJson(root, ".claude/settings.json", claudeSettings(answers), actions, dryRun);
   mergeJson(root, ".github/copilot/settings.json", { extraKnownMarketplaces: MARKETPLACE, enabledPlugins: { "flagship@flagship": true } }, actions, dryRun);
 
   console.log(dryRun ? "Planned (dry run, nothing written):" : "Done:");
   for (const action of actions) console.log(`  ${action}`);
+  if (!dryRun && answers.ci !== false) {
+    console.log("\nNext, for a repo admin: make the gate and the reviewers binding with branch protection.");
+    console.log("Print the exact command with: node .flagship/scripts/codeowners.mjs --protection");
+  }
   return 0;
+}
+
+/**
+ * The Owners rows to write. The regulated profile gives each file that holds
+ * rules its own row with the rule reviewers, so changing a rule needs a
+ * person's approval.
+ */
+function ownerRows(answers, profile) {
+  let rows = answers.owners.map((row) => ({ ...row, reviewers: row.reviewers ?? [] }));
+  if (profile !== "regulated") return rows;
+  const ruleReviewers = answers.ruleReviewers ?? [];
+  for (const rule of RULE_FILES) {
+    const shared = rows.find((row) => row.patterns.includes(rule.pattern));
+    if (shared && shared.patterns.length === 1 && shared.reviewers.length > 0) continue;
+    // Take the pattern out of a shared row, so it gets reviewers of its own.
+    if (shared) rows = rows.map((row) => (row === shared ? { ...row, patterns: row.patterns.filter((p) => p !== rule.pattern) } : row)).filter((row) => row.patterns.length > 0);
+    const isSpec = rule.pattern.startsWith("specs/");
+    rows.push({ patterns: [rule.pattern], owner: shared?.owner ?? (isSpec ? "planner" : "backend-engineer"), kind: shared?.kind ?? (isSpec ? "specs" : "infra"), reviewers: ruleReviewers });
+  }
+  return rows;
 }
 
 const COPY_NOTE = "// copied by flagship init for the CI gate; do not edit. Rerun /flagship:init to update.";
@@ -494,6 +537,13 @@ function validate(answers) {
     if (!Array.isArray(row.patterns) || row.patterns.length === 0) problems.push(`answers: owners[${i}] has no patterns`);
     if (!ROLES.includes(row.owner)) problems.push(`answers: owners[${i}] (${row.patterns?.join(", ")}) needs an owner role, got "${row.owner}"`);
     if (!KINDS.includes(row.kind)) problems.push(`answers: owners[${i}] kind "${row.kind}" is not one of ${KINDS.join(", ")}`);
+  }
+  if (answers.profile && !PROFILES.includes(answers.profile)) problems.push(`answers: profile "${answers.profile}" is not one of ${PROFILES.join(", ")}`);
+  if (answers.profile === "regulated") {
+    if ((answers.ruleReviewers ?? []).length === 0) problems.push("answers: the regulated profile needs ruleReviewers: the people or team (@org/team) who approve changes to the rule files");
+    for (const area of (answers.highImpact ?? []).filter((item) => item.selected !== false)) {
+      if ((area.reviewers ?? []).length === 0) problems.push(`answers: the regulated profile needs reviewers for the high-impact area "${area.area}"`);
+    }
   }
   for (const area of answers.areaRules ?? []) {
     if (!area.folder || !Array.isArray(area.rules) || area.rules.length === 0) problems.push(`answers: areaRules entries need a folder and rules`);

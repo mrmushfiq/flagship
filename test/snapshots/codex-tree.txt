@@ -33,6 +33,7 @@
 .agents/skills/flagship-recipe/SKILL.md
 .flagship/scripts/build-copilot.mjs
 .flagship/scripts/check-copy.mjs
+.flagship/scripts/codeowners.mjs
 .flagship/scripts/export.mjs
 .flagship/scripts/gate.mjs
 .flagship/scripts/guard.mjs

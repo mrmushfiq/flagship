@@ -3,10 +3,16 @@
 The scripts parse this file. Keep the headings and table columns as they
 are.
 
+## Profile
+- Profile: `{{profile}}`
+
+`standard` or `regulated`. Regulated turns on the stricter checks: every
+high-impact area and every file that holds rules needs human reviewers.
+
 ## Owners
 Most specific pattern wins. Every file must match a row.
-| Pattern | Owner | Kind |
-|---|---|---|
+| Pattern | Owner | Kind | Reviewers |
+|---|---|---|---|
 {{owners}}
 
 How a file's owner is found: a literal path beats a glob, then more
@@ -16,12 +22,21 @@ folder pattern, then more literal characters. A pattern without a slash
 client, server, data, infra, shared, tests, docs, specs. Check with
 `owners.mjs --explain <path>`.
 
+Owner is the agent role that writes the files. Reviewers are people:
+GitHub users (`@name`), teams (`@org/team`) or emails. They become
+`.github/CODEOWNERS` (`codeowners.mjs --write`), so GitHub asks them to
+review, and with branch protection one of them must approve the merge.
+Agents never approve. Leave the cell blank for no required reviewer.
+
 ## High-impact
 A change is tier 3 when a task touches one of these paths, the planner
 finds a trigger, or the owner says so.
-| Area | Paths | Triggers |
-|---|---|---|
+| Area | Paths | Triggers | Reviewers |
+|---|---|---|---|
 {{highImpact}}
+
+Reviewers here take over from the Owners row's reviewers for files in the
+area: the experts approve, such as `@org/security` for auth.
 
 ## Owner-only commands
 Commands no agent may run. The guard hook blocks them.

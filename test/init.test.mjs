@@ -2,40 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { run, copyFixture, tempRepo } from "./helpers.mjs";
-
-/** The answers an owner gives for each fixture, on top of what init detected. */
-const FIXED = {
-  "nextjs-app": {
-    owners: [
-      { patterns: ["src/lib/**"], owner: "frontend-engineer", kind: "client" },
-      { patterns: ["src/lib/auth/**"], owner: "backend-engineer", kind: "server" },
-    ],
-    copySources: ["src/lib/i18n/en.ts", "src/components"],
-    ownerOnly: ["npm run db:migrate:prod"],
-    areaRules: [{ folder: "drizzle", area: "Data model", rules: ["Generate migrations with the project's tool; never edit one already on main."] }],
-  },
-  monorepo: { assign: { "packages/shared/**": { owner: "backend-engineer", kind: "shared" } } },
-  "docker-ci": {
-    owners: [{ patterns: ["scripts/**"], owner: "backend-engineer", kind: "infra" }],
-    commands: { build: "docker build ." },
-    ownerOnly: ["terraform apply"],
-  },
-};
-
-export function initFixture(name) {
-  const root = copyFixture(name);
-  const detected = JSON.parse(run("init.mjs", ["--detect", "--root", root]).stdout);
-  const fixed = FIXED[name];
-  const answers = { ...detected.answers, date: "2026-12-04" };
-  answers.owners = answers.owners.map((row) => ({ ...row, ...(fixed.assign?.[row.patterns[0]] ?? {}) }));
-  answers.owners.push(...(fixed.owners ?? []));
-  answers.commands = { ...answers.commands, ...(fixed.commands ?? {}) };
-  for (const key of ["copySources", "ownerOnly", "areaRules"]) if (fixed[key]) answers[key] = fixed[key];
-  const answersFile = path.join(root, "..", `${path.basename(root)}.answers.json`);
-  writeFileSync(answersFile, JSON.stringify(answers, null, 2));
-  return { root, detected, answers, answersFile };
-}
+import { run, copyFixture, tempRepo, initFixture, FIXED } from "./helpers.mjs";
 
 for (const name of Object.keys(FIXED)) {
   test(`init (${name}): after the owner's answers, every file has exactly one owner`, () => {

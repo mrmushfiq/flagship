@@ -9,7 +9,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES } from "./lib/project.mjs";
+import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES, regulatedProblems } from "./lib/project.mjs";
 import { loadChange } from "./lib/change.mjs";
 import { modelTableProblems } from "./lib/models.mjs";
 
@@ -207,6 +207,7 @@ function checkRepo(root) {
   const project = loadProject(root);
   findings.push(...project.problems);
   findings.push(...modelTableProblems(project));
+  findings.push(...regulatedProblems(project));
   findings.push(...loadConstitution(root).problems);
   findings.push(...loadState(root).problems);
   if (project.owners.length > 0) {

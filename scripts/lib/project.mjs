@@ -58,7 +58,7 @@ export function loadProject(root) {
   const file = path.join(root, "specs", "project.md");
   const problems = [];
   if (!existsSync(file)) {
-    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], branches: parseBranches(""), problems: [`${rel(root, file)}: missing`] };
+    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], branches: parseBranches(""), profile: "standard", problems: [`${rel(root, file)}: missing`] };
   }
   const text = readFileSync(file, "utf8");
   const where = (line) => `${rel(root, file)}:${line}`;
@@ -67,22 +67,24 @@ export function loadProject(root) {
   const ownersTable = sectionTable(text, "Owners");
   if (!ownersTable) problems.push(`${rel(root, file)}: no "## Owners" table`);
   for (const row of ownersTable?.rows ?? []) {
-    const [patternCell = "", owner = "", kind = ""] = row.cells;
+    const [patternCell = "", owner = "", kind = "", reviewerCell = ""] = row.cells;
     const patterns = patternsIn(patternCell);
     if (patterns.length === 0) problems.push(`${where(row.line)}: Owners row has no pattern`);
     if (!ROLES.includes(owner)) problems.push(`${where(row.line)}: unknown owner "${owner}"`);
     if (!KINDS.includes(kind)) problems.push(`${where(row.line)}: unknown kind "${kind}" (use ${KINDS.join(", ")})`);
-    owners.push({ patterns, owner, kind, line: row.line, matchers: patterns.map(compile) });
+    const reviewers = reviewersIn(reviewerCell, where(row.line), problems);
+    owners.push({ patterns, owner, kind, reviewers, line: row.line, matchers: patterns.map(compile) });
   }
 
   const highImpact = [];
   const impactTable = sectionTable(text, "High-impact");
   if (!impactTable) problems.push(`${rel(root, file)}: no "## High-impact" table`);
   for (const row of impactTable?.rows ?? []) {
-    const [area = "", pathCell = "", triggers = ""] = row.cells;
+    const [area = "", pathCell = "", triggers = "", reviewerCell = ""] = row.cells;
     if (!area) problems.push(`${where(row.line)}: High-impact row has no area`);
     const patterns = patternsIn(pathCell);
-    highImpact.push({ area, patterns, triggers, line: row.line, matchers: patterns.map(compile) });
+    const reviewers = reviewersIn(reviewerCell, where(row.line), problems);
+    highImpact.push({ area, patterns, triggers, reviewers, line: row.line, matchers: patterns.map(compile) });
   }
 
   const ownerOnlySection = section(text, "Owner-only commands");
@@ -103,7 +105,66 @@ export function loadProject(root) {
     models.push({ role, claudeModel, claudeEffort, copilotModel, codexModel, codexEffort, line: row.line });
   }
 
-  return { owners, highImpact, ownerOnly, copySources, models, branches: parseBranches(text), problems, file };
+  const profileSection = section(text, "Profile");
+  const profileItem = profileSection ? bullets(profileSection.lines, profileSection.firstLine).find((item) => /^profile:/i.test(item.text)) : null;
+  const profile = profileItem ? unquote(profileItem.text.replace(/^profile:\s*/i, "")).toLowerCase() : "standard";
+  if (!PROFILES.includes(profile)) problems.push(`${where(profileItem.line)}: unknown profile "${profile}" (use ${PROFILES.join(" or ")})`);
+
+  return { owners, highImpact, ownerOnly, copySources, models, branches: parseBranches(text), profile, problems, file };
+}
+
+export const PROFILES = ["standard", "regulated"];
+
+/**
+ * The files that hold the rules. In the regulated profile a human reviewer
+ * must approve any change to them, so nobody loosens a rule in their own
+ * pull request. One sample path per rule file, for resolveOwner.
+ */
+export const RULE_FILES = [
+  { pattern: "specs/project.md", sample: "specs/project.md" },
+  { pattern: "specs/constitution.md", sample: "specs/constitution.md" },
+  { pattern: ".github/CODEOWNERS", sample: ".github/CODEOWNERS" },
+  { pattern: ".github/workflows/**", sample: ".github/workflows/flagship.yml" },
+  { pattern: ".flagship/**", sample: ".flagship/scripts/gate.mjs" },
+];
+
+/** A GitHub user (@name), team (@org/team) or email, as CODEOWNERS takes them. */
+const REVIEWER = /^(@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\/[A-Za-z0-9._-]+)?|[^\s@`]+@[^\s@`]+\.[^\s@`]+)$/;
+
+/** The reviewers in a table cell: `@org/team`, `@user` or emails, comma- or space-separated. */
+export function reviewersIn(cell, where, problems) {
+  const items = cell
+    .replace(/`/g, "")
+    .split(/[\s,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  for (const item of items) {
+    if (!REVIEWER.test(item)) problems.push(`${where}: "${item}" is not a reviewer (use @user, @org/team or an email)`);
+  }
+  return items.filter((item) => REVIEWER.test(item));
+}
+
+/**
+ * Problems only the regulated profile has: a high-impact area or a rule file
+ * with no human reviewer.
+ */
+export function regulatedProblems(project) {
+  if (project.profile !== "regulated") return [];
+  const problems = [];
+  for (const area of project.highImpact) {
+    if (area.reviewers.length === 0) {
+      problems.push(`specs/project.md:${area.line}: High-impact area "${area.area}" has no reviewers; the regulated profile needs a person or team (@org/team) to approve changes there`);
+    }
+  }
+  for (const rule of RULE_FILES) {
+    const result = resolveOwner(rule.sample, project.owners);
+    if (!result || result.collision) continue;
+    const row = project.owners.find((candidate) => candidate.line === result.line);
+    if (!row || row.reviewers.length === 0) {
+      problems.push(`specs/project.md:${result.line}: ${rule.pattern} holds rules, but its Owners row (\`${result.pattern}\`) has no reviewers; give it its own row with reviewers, so nobody loosens a rule in their own pull request`);
+    }
+  }
+  return problems;
 }
 
 /**

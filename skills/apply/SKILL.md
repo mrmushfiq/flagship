@@ -86,7 +86,9 @@ Set the step in `specs/state.md` to "review".
 ## 6. Report and ask
 
 One screen: the pull request link and CI (`gh pr checks <n>`, where
-"Flagship gate" must pass), the copy check result, the trace, findings from each checker by severity (merged and
+"Flagship gate" must pass), whose approval GitHub is waiting for
+(`gh pr view <n> --json reviewDecision,reviewRequests`: the code owners
+from `specs/project.md`, who are people), the copy check result, the trace, findings from each checker by severity (merged and
 deduplicated), QA's acceptance map and gaps, and screenshot paths. Set
 the step to "your call on fixes". Then ask:
 - **Fix these findings** (multi-select which): the builder fixes them on

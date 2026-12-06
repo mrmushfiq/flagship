@@ -1,6 +1,6 @@
 ---
 name: init
-description: Set up Flagship in this repo. Detects the layout and stack, asks at most four questions (owners, high-impact areas, check commands, owner-only commands), writes AGENTS.md, the specs folder, the constitution draft, the state file and both settings files, then stops for the owner to ratify the constitution. Options --vendor and --vendor codex copy Flagship into the repo.
+description: Set up Flagship in this repo. Detects the layout and stack, asks at most four questions (owners, high-impact areas, check commands, owner-only commands and the profile; a fifth for reviewers when regulated), writes AGENTS.md, the specs folder, the constitution draft, the state file, both settings files, the CI gate and CODEOWNERS, then stops for the owner to ratify the constitution. Options --vendor and --vendor codex copy Flagship into the repo.
 argument-hint: "[--vendor | --vendor codex]"
 disable-model-invocation: true
 ---
@@ -10,7 +10,8 @@ Options: $ARGUMENTS
 **Conventions.** Scripts: `node "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.mjs"`;
 if that path shows unexpanded, the plugin root is two folders above this
 file. Questions: your question tool (AskUserQuestion, ask_user), at most
-four in all, recommended option first, each standing on its own. Use
+four in all (five in the regulated profile), recommended option first,
+each standing on its own. Use
 your task list to show progress.
 
 ## 1. Detect
@@ -35,7 +36,23 @@ lists; they feed the constitution and the state file.
 3. **Check commands**, only if detection left one blank or unsure.
 4. **Owner-only commands and secret files**: commands no agent may run
    (production migrations, deploys, `terraform apply`) and files holding
-   secrets (default `.env`, `.env.local`).
+   secrets (default `.env`, `.env.local`). Ask in the same round:
+   **profile**, standard (recommended for most repos) or regulated (for
+   healthcare and other audited code: human reviewers required on
+   high-impact areas and on the files that hold rules).
+5. **Reviewers** (regulated, or when the owner wants them): for each
+   high-impact area, and for the rule files (`specs/project.md`,
+   `specs/constitution.md`, `.github/CODEOWNERS`, `.github/workflows/**`,
+   `.flagship/**`), which people or GitHub team approve changes
+   (`@org/team` recommended, `@user`, or an email). Say plainly: these are
+   people, not agents; GitHub asks them to review and, with branch
+   protection, one of them must approve before a merge. Optional per
+   Owners row too.
+
+Fold reviewers into `answers.highImpact[].reviewers`,
+`answers.owners[].reviewers` and `answers.ruleReviewers`; the profile
+into `answers.profile`. If `existing.codeowners` is true, init keeps that
+file: show `codeowners.mjs` output as the proposed file to merge.
 
 Fold the answers into `answers`. Also fill: `product` (one or two lines
 from the README), `stack`, `copySources` (where user-facing strings
@@ -76,14 +93,18 @@ Ratified and Last Amended to today.
 
 ## 6. Check
 
-Run `spec-lint.mjs --self-check`, `owners.mjs --unowned` and
-`models.mjs`. Fix anything they find (an unowned file is a missing
+Run `spec-lint.mjs --self-check`, `owners.mjs --unowned`,
+`codeowners.mjs --check` and `models.mjs`. Fix anything they find (an unowned file is a missing
 Owners row) and run them again.
 
 ## 7. Report
 
 One short list of what was written (including
-`.github/workflows/flagship.yml` and `.flagship/scripts/`, the CI gate), then three lines on how it works:
+`.github/workflows/flagship.yml` and `.flagship/scripts/`, the CI gate,
+and `.github/CODEOWNERS` when there are reviewers). Then say that the
+gate and the reviewers bind only with branch protection, which needs a
+repo admin: show `codeowners.mjs --protection` and offer to save it for
+them. Never run it yourself. Then three lines on how it works:
 `specs/state.md` says where things stand; `/flagship:propose <goal>`
 writes a spec and asks for your approval; `/flagship:apply <id>` builds
 it and asks which findings to fix. Offer to delete an old handoff doc

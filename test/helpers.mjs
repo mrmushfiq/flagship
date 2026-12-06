@@ -41,20 +41,22 @@ export function run(script, args = [], options = {}) {
 }
 
 /** A specs/project.md with the given Owners rows and High-impact rows. */
-export function projectMd({ owners, highImpact = [], ownerOnly = [], copySources = [], models = [] }) {
+export function projectMd({ owners, highImpact = [], ownerOnly = [], copySources = [], models = [], profile = null, branches = null }) {
   return [
     "# Project",
     "",
+    ...(profile ? ["## Profile", `- Profile: \`${profile}\``, ""] : []),
+    ...(branches ? ["## Branches", ...branches.map((line) => `- ${line}`), ""] : []),
     "## Owners",
     "Most specific pattern wins. Every file must match a row.",
-    "| Pattern | Owner | Kind |",
-    "|---|---|---|",
-    ...owners.map(([pattern, owner, kind]) => `| ${pattern} | ${owner} | ${kind} |`),
+    "| Pattern | Owner | Kind | Reviewers |",
+    "|---|---|---|---|",
+    ...owners.map(([pattern, owner, kind, reviewers = ""]) => `| ${pattern} | ${owner} | ${kind} | ${reviewers} |`),
     "",
     "## High-impact",
-    "| Area | Paths | Triggers |",
-    "|---|---|---|",
-    ...highImpact.map(([area, paths, triggers]) => `| ${area} | ${paths} | ${triggers} |`),
+    "| Area | Paths | Triggers | Reviewers |",
+    "|---|---|---|---|",
+    ...highImpact.map(([area, paths, triggers, reviewers = ""]) => `| ${area} | ${paths} | ${triggers} | ${reviewers} |`),
     "",
     "## Owner-only commands",
     ...ownerOnly.map((command) => `- \`${command}\``),
@@ -109,3 +111,37 @@ export function commit(root, files, message = "change") {
   git(root, ["add", "-A"]);
   git(root, ["commit", "-qm", message]);
 }
+
+/** The answers an owner gives for each fixture, on top of what init detected. */
+export const FIXED = {
+  "nextjs-app": {
+    owners: [
+      { patterns: ["src/lib/**"], owner: "frontend-engineer", kind: "client" },
+      { patterns: ["src/lib/auth/**"], owner: "backend-engineer", kind: "server" },
+    ],
+    copySources: ["src/lib/i18n/en.ts", "src/components"],
+    ownerOnly: ["npm run db:migrate:prod"],
+    areaRules: [{ folder: "drizzle", area: "Data model", rules: ["Generate migrations with the project's tool; never edit one already on main."] }],
+  },
+  monorepo: { assign: { "packages/shared/**": { owner: "backend-engineer", kind: "shared" } } },
+  "docker-ci": {
+    owners: [{ patterns: ["scripts/**"], owner: "backend-engineer", kind: "infra" }],
+    commands: { build: "docker build ." },
+    ownerOnly: ["terraform apply"],
+  },
+};
+
+export function initFixture(name) {
+  const root = copyFixture(name);
+  const detected = JSON.parse(run("init.mjs", ["--detect", "--root", root]).stdout);
+  const fixed = FIXED[name];
+  const answers = { ...detected.answers, date: "2026-12-04" };
+  answers.owners = answers.owners.map((row) => ({ ...row, ...(fixed.assign?.[row.patterns[0]] ?? {}) }));
+  answers.owners.push(...(fixed.owners ?? []));
+  answers.commands = { ...answers.commands, ...(fixed.commands ?? {}) };
+  for (const key of ["copySources", "ownerOnly", "areaRules"]) if (fixed[key]) answers[key] = fixed[key];
+  const answersFile = path.join(root, "..", `${path.basename(root)}.answers.json`);
+  writeFileSync(answersFile, JSON.stringify(answers, null, 2));
+  return { root, detected, answers, answersFile };
+}
+
