@@ -21,6 +21,19 @@ launch pass the role's `launch.model` and `launch.effort` when not null.
 Questions: your question tool, recommended option first, each question
 standing on its own. Use your task list to show progress.
 
+**The audit record.** Append a row with `record.mjs specs/changes/<id>`
+at each step below (add `--slice <name>` when building a slice); never
+edit `record*.md` by hand. People are `--who me` (their GitHub login);
+agents are `--who agent:<role>`. Rows: `built` when a builder returns
+(detail: the model and effort the harness ran it on, as models.mjs
+resolved it or the CLI's subagent line shows, never the agent's own
+claim; commit: the branch head); `check` for the trace, the copy check
+and CI; `review` for each checker's summary; `finding` for each blocking
+or should-fix finding (`F1 [blocking] code-reviewer: <one line>`);
+`fixed` when a fix round lands (`F1`, with the commit); `waived` when the
+owner declines a fix (`F2: <their reason>`, by the owner). The record is
+required in the regulated profile; the gate checks it.
+
 ## 1. Ready?
 
 - No change id, or no such folder: list the open changes from
@@ -120,7 +133,8 @@ deduplicated), QA's acceptance map and gaps, and screenshot paths. Set
 the step to "your call on fixes". Then ask:
 - **Fix these findings** (multi-select which): the builder fixes them on
   the same pull request, the checks that cover them run again, and you
-  report again. Each fix round is its own yes.
+  report again. Each fix round is its own yes. Findings not picked are
+  waived: ask the owner for a one-line reason for each and record it.
 - **Looks good, I'll merge it.**
 - **Stop for now.**
 

@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+// The audit record: who approved a change, which agent and model built it,
+// what checked it, and what happened to each finding. One append-only
+// table, record.md, in the change folder; it moves to the archive with the
+// spec. The skills write it; nobody edits it by hand. A sliced change keeps
+// the approval in record.md and each slice's rows in record-<slice>.md, so
+// two slices never append to one file at once (git would conflict).
+//
+//   node record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>]
+//       Appends a row. --who: a person as @login (default: you, from gh,
+//       else git config user.name), or an agent as agent:<role>.
+//   node record.mjs <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]
+//       What the gate checks: rows only added since --base, a person's
+//       approval, a "built" row for every builder with tasks, every
+//       finding fixed or waived (a waiver by a person, with a reason), and
+//       every commit named in the record part of the pull request.
+//
+// Events: approved, built, check, review, finding, fixed, waived, note.
+//   finding  Detail starts with an id: "F1 [blocking] code-reviewer: ..."
+//   fixed    Detail starts with the finding id: "F1"
+//   waived   "F2: <reason>", by a person
+// Exit 0: done or the record holds up. 1: problems. 2: usage error.
+
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { projectRoot, loadProject, rel, BUILDERS } from "./lib/project.mjs";
+import { loadChange, changeIdOf } from "./lib/change.mjs";
+import { table } from "./lib/markdown.mjs";
+import { git, refExists, isAncestor } from "./lib/git.mjs";
+
+export const EVENTS = ["approved", "built", "check", "review", "finding", "fixed", "waived", "note"];
+const USAGE =
+  'usage: record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] | <change-folder> --check [--base <ref>] [--head <ref>] [--root <dir>]';
+const HEADER = [
+  "# Audit record",
+  "",
+  "Append-only. Flagship's skills add a row at each step; never edit or",
+  "delete one. The CI gate checks that rows are only added.",
+  "",
+  "| When (UTC) | Who | Event | Detail | Commit |",
+  "|---|---|---|---|---|",
+  "",
+].join("\n");
+
+function main(argv) {
+  const args = [...argv];
+  const rootFlag = takeOption(args, "--root");
+  const check = takeFlag(args, "--check");
+  const base = takeOption(args, "--base");
+  const head = takeOption(args, "--head") ?? "HEAD";
+  const event = takeOption(args, "--event");
+  const detail = takeOption(args, "--detail");
+  const who = takeOption(args, "--who");
+  const commit = takeOption(args, "--commit");
+  const slice = takeOption(args, "--slice");
+  if (args.length !== 1) return usage();
+  const folder = path.resolve(args[0]);
+  if (!existsSync(path.join(folder, "proposal.md"))) return fail(`${args[0]}: no proposal.md; is this a change folder?`);
+  const root = projectRoot(rootFlag, folder);
+  if (!root) return fail("no specs/project.md at --root or above the change folder");
+
+  if (check) {
+    const problems = checkRecord(root, folder, { base, head, slice });
+    for (const problem of problems) console.log(problem);
+    if (problems.length === 0) console.log(`${rel(root, folder)}: the audit record holds up: append-only, approved by a person, built, and every finding resolved.`);
+    return problems.length > 0 ? 1 : 0;
+  }
+  if (!event || !EVENTS.includes(event) || !detail) return usage();
+  const row = { when: new Date().toISOString().slice(0, 16).replace("T", " "), who: who && who !== "me" ? who : me(root), event, detail, commit: commit ?? "" };
+  const problem = rowProblem(row);
+  if (problem) return fail(problem);
+  const name = recordName(slice);
+  append(folder, row, name);
+  console.log(`Recorded in ${rel(root, folder)}/${name}: ${row.event} by ${row.who}.`);
+  return 0;
+}
+
+export function recordName(slice = null) {
+  return slice ? `record-${slice}.md` : "record.md";
+}
+
+export function append(folder, row, name = "record.md") {
+  const file = path.join(folder, name);
+  if (!existsSync(file)) writeFileSync(file, HEADER);
+  const cell = (value) => String(value).replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ").trim();
+  const text = readFileSync(file, "utf8");
+  appendFileSync(file, `${text.endsWith("\n") ? "" : "\n"}| ${[row.when, row.who, row.event, row.detail, row.commit ? `\`${row.commit}\`` : ""].map(cell).join(" | ")} |\n`);
+}
+
+/** You, as the record names people: @login from gh, else git's user.name. */
+function me(root) {
+  try {
+    return `@${execFileSync("gh", ["api", "user", "--jq", ".login"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()}`;
+  } catch {
+    try {
+      return git(root, ["config", "user.name"]).trim() || "unknown";
+    } catch {
+      return "unknown";
+    }
+  }
+}
+
+function rowProblem(row) {
+  if (row.event === "approved" && isAgent(row.who)) return "an approval is a person's: --who must be @login, not an agent";
+  if (row.event === "waived" && isAgent(row.who)) return "a waiver is a person's: --who must be @login, not an agent";
+  if (row.event === "waived" && !/^F\d+\s*:\s*\S/.test(row.detail)) return 'a waiver names the finding and a reason: --detail "F2: <reason>"';
+  if (["finding", "fixed"].includes(row.event) && !/^F\d+\b/.test(row.detail)) return `--detail for ${row.event} starts with the finding id (F1, F2, ...)`;
+  if (row.event === "built" && !/^agent:[a-z-]+/.test(row.who)) return "built is an agent's row: --who agent:<role>";
+  return null;
+}
+
+const isAgent = (who) => /^agent:/.test(who);
+
+export function readRecord(text) {
+  return (table(text.split("\n"), 1)?.rows ?? []).map((row) => ({
+    when: row.cells[0] ?? "",
+    who: row.cells[1] ?? "",
+    event: row.cells[2] ?? "",
+    detail: row.cells[3] ?? "",
+    commit: (row.cells[4] ?? "").replace(/`/g, ""),
+    line: row.line,
+  }));
+}
+
+/**
+ * The gate's checks. A slice's pull request answers for record.md (the
+ * approval) and its own record-<slice>.md; the final pull request of a
+ * sliced change, and any unsliced one, for every record file.
+ */
+export function checkRecord(root, folder, { base = null, head = "HEAD", slice = null } = {}) {
+  const change = loadChange(folder);
+  const slices = change.tasks?.slices ?? [];
+  const names = ["record.md", ...(slice ? [recordName(slice)] : slices.map((item) => recordName(item.name)))];
+  const problems = [];
+  const rows = [];
+  for (const name of names) {
+    const file = path.join(folder, name);
+    const where = `${rel(root, folder)}/${name}`;
+    if (!existsSync(file)) {
+      problems.push(`${where}: missing; the skills write it as the change goes (approval, build, checks, findings)`);
+      continue;
+    }
+    const text = readFileSync(file, "utf8");
+    if (base) {
+      const before = baseText(root, base, change.id, name);
+      if (before !== null && !text.startsWith(before.trimEnd())) {
+        problems.push(`${where}: rows were changed or removed since ${base}; the record is append-only (add a row that corrects it instead)`);
+      }
+    }
+    for (const row of readRecord(text)) {
+      rows.push({ ...row, where });
+      if (!EVENTS.includes(row.event)) problems.push(`${where}:${row.line}: unknown event "${row.event}"`);
+      const problem = rowProblem(row);
+      if (problem) problems.push(`${where}:${row.line}: ${problem}`);
+    }
+  }
+  const main = `${rel(root, folder)}/record.md`;
+  if (!rows.some((row) => row.event === "approved" && !isAgent(row.who))) problems.push(`${main}: no approval by a person ("approved", by @login)`);
+
+  const tasks = (change.tasks?.tasks ?? []).filter((task) => !slice || task.slice === slice);
+  for (const role of new Set(tasks.filter((task) => BUILDERS.includes(task.role)).map((task) => task.role))) {
+    if (!rows.some((row) => row.event === "built" && row.who.startsWith(`agent:${role}`))) problems.push(`${main}: no "built" row for ${role}, which has tasks${slice ? ` in slice ${slice}` : ""} (who built it, on which model)`);
+  }
+  for (const row of rows.filter((item) => item.event === "finding")) {
+    const id = row.detail.match(/^F\d+/)?.[0];
+    if (!id) continue;
+    const sameFile = rows.filter((item) => item.where === row.where);
+    const resolved = sameFile.some((item) => ["fixed", "waived"].includes(item.event) && new RegExp(`^${id}\\b`).test(item.detail));
+    if (!resolved) problems.push(`${row.where}: finding ${id} is neither fixed nor waived; the owner decides which`);
+  }
+  for (const row of rows.filter((item) => item.commit)) {
+    if (!refExists(root, row.commit)) problems.push(`${row.where}:${row.line}: commit ${row.commit} doesn't exist`);
+    else if (!isAncestor(root, row.commit, head)) problems.push(`${row.where}:${row.line}: commit ${row.commit} isn't part of this pull request's history`);
+  }
+  return problems;
+}
+
+/** A record file as it was on the base branch, open or archived, or null. */
+function baseText(root, base, id, name) {
+  let files = [];
+  try {
+    files = git(root, ["ls-tree", "-r", "--name-only", base, "specs/changes"]).split("\n");
+  } catch {
+    return null;
+  }
+  const match = files.find((file) => file.endsWith(`/${name}`) && changeIdOf(file) === id);
+  if (!match) return null;
+  try {
+    return git(root, ["show", `${base}:${match}`]);
+  } catch {
+    return null;
+  }
+}
+
+function takeOption(args, name) {
+  const i = args.indexOf(name);
+  if (i === -1) return null;
+  const value = args[i + 1];
+  args.splice(i, 2);
+  return value;
+}
+
+function takeFlag(args, name) {
+  const i = args.indexOf(name);
+  if (i === -1) return false;
+  args.splice(i, 1);
+  return true;
+}
+
+function usage() {
+  console.error(USAGE);
+  return 2;
+}
+
+function fail(message) {
+  console.error(message);
+  return 2;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(process.argv.slice(2));
+}

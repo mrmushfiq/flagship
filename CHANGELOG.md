@@ -43,3 +43,8 @@ First version.
   Each block says what to do instead and how to get an exception.
   An Approved models list fails any role set outside it. `init`
   proposes a Patient data high-impact area.
+- The audit record: `record` appends who approved, which agent and model
+  built, what checked, and each finding fixed or waived (by a person,
+  with a reason) to `record.md` in the change folder; a slice writes its
+  own file. The gate checks it is append-only and complete; required in
+  the regulated profile.

@@ -2,62 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { run, copyFixture, gitFixture, git, commit } from "./helpers.mjs";
+import { run, copyFixture, gitFixture, git, commit, SLICED } from "./helpers.mjs";
 
 const CHANGE = "specs/changes/add-export-csv";
 
-export const SLICED = `# Tasks: Export tasks as CSV
-
-Branch: \`flagship/add-export-csv\`
-Merge: integration
-
-## Slice: contract
-Owner: backend-engineer
-Assignee: @ana
-Depends on: none
-
-- [ ] T001 [backend-engineer] Add the export types (R1)
-      Files: \`src/server/export/types.ts\`
-
-## Slice: backend
-Owner: backend-engineer
-Assignee: @ben
-Depends on: contract
-
-### Tests first
-
-- [ ] T002 [backend-engineer] Test the CSV builder (R1)
-      Files: \`src/server/export/csv.test.ts\`
-
-### Implementation
-
-- [ ] T003 [backend-engineer] Build the CSV (R1)
-      Files: \`src/server/export/csv.ts\`
-
-## Slice: frontend
-Owner: frontend-engineer
-Assignee: @chen
-Depends on: contract
-
-- [ ] T004 [frontend-engineer] Test the Export button (R2)
-      Files: \`src/components/ExportButton.test.tsx\`
-- [ ] T005 [frontend-engineer] Add the Export button (R2)
-      Files: \`src/components/ExportButton.tsx\`
-
-## Slice: integration
-Owner: qa-engineer
-Depends on: backend, frontend
-
-- [ ] T006 [qa-engineer] Run the acceptance scenarios (R1, R2)
-      Files: \`e2e/export.spec.ts\`
-
-### Close
-
-- [ ] T007 [qa-engineer] Run the full check from \`AGENTS.md\` and record each result in the pull request
-- [ ] T008 [qa-engineer] Archive the change
-- [ ] T009 [qa-engineer] Update \`specs/state.md\`
-      Files: \`specs/state.md\`
-`;
 
 const CONTRACTS = "## Contracts\n\n`GET /tasks/export` returns `text/csv`; `ExportRow` in `src/server/export/types.ts`.\n";
 

@@ -50,6 +50,7 @@
 .flagship/scripts/lib/scan.mjs
 .flagship/scripts/models.mjs
 .flagship/scripts/owners.mjs
+.flagship/scripts/record.mjs
 .flagship/scripts/scan.mjs
 .flagship/scripts/slices.mjs
 .flagship/scripts/spec-lint.mjs

@@ -1,0 +1,95 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { run, copyFixture, gitFixture, git, commit, SLICED } from "./helpers.mjs";
+
+const CHANGE = "specs/changes/add-export-csv";
+const rec = (dir, ...args) => run("record.mjs", [dir, ...args]);
+
+function fullRecord(dir, head) {
+  rec(dir, "--event", "approved", "--detail", "spec, tier 2", "--who", "@owner");
+  rec(dir, "--event", "built", "--detail", "claude-sonnet-5-5 high", "--who", "agent:backend-engineer", "--commit", head);
+  rec(dir, "--event", "built", "--detail", "claude-sonnet-5-5 high", "--who", "agent:frontend-engineer", "--commit", head);
+  rec(dir, "--event", "finding", "--detail", "F1 [blocking] code-reviewer: CSV header missing", "--who", "agent:code-reviewer");
+  rec(dir, "--event", "finding", "--detail", "F2 [should fix] code-reviewer: name the helper", "--who", "agent:code-reviewer");
+  rec(dir, "--event", "fixed", "--detail", "F1", "--who", "@owner", "--commit", head);
+  rec(dir, "--event", "waived", "--detail", "F2: out of scope, ticket 88", "--who", "@owner");
+}
+
+test("record: rows are appended to a table under a header that says append-only", () => {
+  const dir = path.join(copyFixture("spec-repo"), CHANGE);
+  const result = rec(dir, "--event", "approved", "--detail", "spec, tier 2", "--who", "@owner");
+  assert.equal(result.code, 0, result.stderr);
+  rec(dir, "--event", "note", "--detail", "a | b", "--who", "@owner");
+  const text = readFileSync(path.join(dir, "record.md"), "utf8");
+  assert.match(text, /Append-only/);
+  assert.match(text, /\| \d{4}-\d{2}-\d{2} \d{2}:\d{2} \| @owner \| approved \| spec, tier 2 \|  \|/);
+  assert.match(text, /a \\\| b/);
+});
+
+test("record: an agent can't approve or waive, and a waiver needs a reason", () => {
+  const dir = path.join(copyFixture("spec-repo"), CHANGE);
+  assert.match(rec(dir, "--event", "approved", "--detail", "spec", "--who", "agent:planner").stderr, /an approval is a person's/);
+  assert.match(rec(dir, "--event", "waived", "--detail", "F1: fine", "--who", "agent:code-reviewer").stderr, /a waiver is a person's/);
+  assert.match(rec(dir, "--event", "waived", "--detail", "F1", "--who", "@owner").stderr, /names the finding and a reason/);
+  assert.equal(rec(dir, "--event", "shipped", "--detail", "x").code, 2);
+});
+
+test("record --check: a complete record holds up; gaps are named", () => {
+  const root = gitFixture("spec-repo");
+  const dir = path.join(root, CHANGE);
+  const head = git(root, ["rev-parse", "HEAD"]).trim();
+  fullRecord(dir, head);
+  const good = rec(dir, "--check");
+  assert.equal(good.code, 0, good.stdout);
+
+  const other = gitFixture("spec-repo");
+  const gaps = path.join(other, CHANGE);
+  rec(gaps, "--event", "built", "--detail", "sonnet", "--who", "agent:backend-engineer", "--commit", "0123456789abcdef0123456789abcdef01234567");
+  rec(gaps, "--event", "finding", "--detail", "F1 [blocking] code-reviewer: x", "--who", "agent:code-reviewer");
+  const result = rec(gaps, "--check");
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /no approval by a person/);
+  assert.match(result.stdout, /no "built" row for frontend-engineer/);
+  assert.match(result.stdout, /finding F1 is neither fixed nor waived/);
+  assert.match(result.stdout, /commit 0123456789abcdef0123456789abcdef01234567 doesn't exist/);
+});
+
+test("record --check: changing an earlier row is caught (append-only)", () => {
+  const root = gitFixture("spec-repo");
+  const dir = path.join(root, CHANGE);
+  rec(dir, "--event", "approved", "--detail", "spec, tier 2", "--who", "@owner");
+  commit(root, {}, "approve");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  const file = path.join(dir, "record.md");
+  writeFileSync(file, readFileSync(file, "utf8").replace("@owner", "@someone-else"));
+  const result = rec(dir, "--check", "--base", "main");
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /rows were changed or removed since main; the record is append-only/);
+});
+
+test("gate: the regulated profile requires the record", () => {
+  const root = gitFixture("spec-repo");
+  const projectFile = path.join(root, "specs/project.md");
+  writeFileSync(projectFile, readFileSync(projectFile, "utf8").replace("## Owners", "## Profile\n- Profile: `regulated`\n\n## Owners"));
+  commit(root, {}, "regulated");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  commit(root, { "src/server/export/csv.ts": "x\n" });
+  const result = run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv"], { cwd: root });
+  assert.match(result.stdout, /\| Audit record \| ❌ fail \|/);
+  assert.match(result.stdout, /record\.md: missing/);
+});
+
+test("record: a slice writes its own file, so two slices never conflict", () => {
+  const root = gitFixture("spec-repo");
+  const dir = path.join(root, CHANGE);
+  writeFileSync(path.join(dir, "tasks.md"), SLICED);
+  rec(dir, "--event", "approved", "--detail", "spec, tier 2", "--who", "@owner");
+  rec(dir, "--event", "built", "--detail", "sonnet", "--who", "agent:backend-engineer", "--slice", "backend");
+  assert.match(readFileSync(path.join(dir, "record-backend.md"), "utf8"), /agent:backend-engineer \| built/);
+  assert.equal(rec(dir, "--check", "--slice", "backend").code, 0);
+  const all = rec(dir, "--check");
+  assert.equal(all.code, 1);
+  assert.match(all.stdout, /record-frontend\.md: missing/);
+});

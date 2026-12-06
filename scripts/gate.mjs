@@ -12,7 +12,8 @@
 // in specs/project.md; the change's spec is approved;
 // spec-lint on the change folder; check-copy when it has copy.md; and the
 // trace (every changed file has an owner and a task, every requirement a
-// test); and the sensitive-data scan of the added lines. A pull request with no change folder is tier 0: only the
+// test); the sensitive-data scan of the added lines; and the audit record
+// (required in the regulated profile). A pull request with no change folder is tier 0: only the
 // self-check and the trace run.
 // Exit 0: every check passed. 1: a check failed. 2: usage error.
 
@@ -25,6 +26,7 @@ import { loadChange, changeIdOf } from "./lib/change.mjs";
 import { refExists, changedFiles } from "./lib/git.mjs";
 import { trace, packet as tracePacket, defaultBase, findChangeFolder } from "./trace.mjs";
 import { scan, report as scanReport } from "./scan.mjs";
+import { checkRecord, recordName } from "./record.mjs";
 import { addedLines } from "./lib/git.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -99,6 +101,18 @@ export function gate(root, project, { base, head, headRef }) {
     );
     const lint = script("spec-lint.mjs", [folder, "--root", root]);
     add("Spec lint", lint.code === 0 ? "pass" : "fail", lint.output, "Fix each finding in the change folder; the owner approves the spec again if its meaning changed.");
+    const hasRecord = existsSync(path.join(folder, "record.md")) || (slice && existsSync(path.join(folder, recordName(slice))));
+    if (project.profile === "regulated" || hasRecord) {
+      const problems = checkRecord(root, folder, { base, head, slice });
+      add(
+        "Audit record",
+        problems.length === 0 ? "pass" : "fail",
+        problems.join("\n") || "Append-only, approved by a person, built, and every finding fixed or waived.",
+        "The skills write the record as the change goes: `/flagship:propose` records the approval, `/flagship:apply` the build, checks and findings. A finding needs a fixed row, or a waived row by a person with a reason. Never edit or delete a row; add one that corrects it.",
+      );
+    } else {
+      add("Audit record", "skip", "Not required outside the regulated profile, and this change has none.");
+    }
     const copy = path.join(folder, "copy.md");
     if (existsSync(copy)) {
       const result = script("check-copy.mjs", [copy, "--root", root]);

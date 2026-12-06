@@ -138,14 +138,17 @@ One screen:
 
 Update the change's row in `specs/state.md` to "your approval". Then ask:
 - **Approve and build** (recommended): set `**Status:** Approved <date>
-  by owner` in `proposal.md`, then run `/flagship:apply <id>` at once.
-  Approval covers building, the pull request and its review.
+  by owner` in `proposal.md`, record it (`record.mjs <folder> --event
+  approved --detail "spec, tier <n>" --who me`, which names the owner by
+  their GitHub login), then run `/flagship:apply <id>` at once. Approval
+  covers building, the pull request and its review.
 - **Change something**: make the change through whoever wrote the file,
   rerun Analyze, and ask again.
 - **Stop for now**: the change stays in `specs/state.md` as waiting on
   the owner.
 
-Any edit to the folder after approval sets Status back to Draft.
+Any edit to the folder after approval sets Status back to Draft, except
+the audit record (`record*.md`), which the skills append to.
 
 Don't commit anything for tiers 1 to 3 here. Don't start building
 without the approval.
