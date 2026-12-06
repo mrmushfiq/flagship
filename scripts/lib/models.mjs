@@ -25,11 +25,12 @@ export const DEFAULTS = {
   "backend-engineer": { model: "claude-sonnet-5-5", effort: "high" },
   "qa-engineer": { model: "claude-sonnet-5-5", effort: "medium" },
   "code-reviewer": { model: "claude-opus-5-5", effort: "medium" },
+  "security-reviewer": { model: "claude-opus-5-5", effort: "high" },
   "doc-sync": { model: "claude-haiku-5-5", effort: "low" },
 };
 
 /** Read-only roles: no file edits. Generated files say so where tools can't. */
-export const READ_ONLY = ["architect", "code-reviewer", "doc-sync"];
+export const READ_ONLY = ["architect", "code-reviewer", "security-reviewer", "doc-sync"];
 
 export function claudeFamily(value) {
   if (CLAUDE_ALIASES.includes(value)) return value;

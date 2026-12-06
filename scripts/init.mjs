@@ -16,7 +16,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { listFiles, loadProject as loadProjectText, ROLES, KINDS, PROFILES, RULE_FILES } from "./lib/project.mjs";
+import { listFiles, loadProject as loadProjectText, ROLES, KINDS, PROFILES, RULE_FILES, DEPLOYMENT_TYPES, DEFAULT_SECURITY_AREAS } from "./lib/project.mjs";
+import { addPack, packsDir } from "./packs.mjs";
 import { generate as generateCodeowners } from "./codeowners.mjs";
 import { detect as detectBranches } from "./branches.mjs";
 import { DEFAULT_DATA_FILES } from "./lib/scan.mjs";
@@ -431,13 +432,25 @@ function write(root, answers, { dryRun }) {
       allowed: (answers.sensitive?.allowed ?? []).map((p) => `\`${p}\``).join(", ") || "(none)",
       dataFiles: (answers.sensitive?.dataFiles ?? DEFAULT_DATA_FILES).map((p) => `\`${p}\``).join(", "),
       approvedModels: bulletList(answers.approvedModels, "(none: any model)"),
+      deploymentRows: (answers.deployment ?? []).map((row) => `| ${row.paths.map((p) => `\`${p}\``).join(", ")} | \`${row.type}\` |`).join("\n"),
+      securityAreas: (answers.securityAreas ?? DEFAULT_SECURITY_AREAS).join(", "),
       roleNotes:
         Object.entries(answers.roleNotes ?? {})
           .map(([role, notes]) => `### ${role}\n${notes.map((note) => `- ${note}`).join("\n")}`)
           .join("\n\n") || "(none yet: add notes under a `### <role>` heading)",
     }),
   );
-  writeNew("specs/constitution.md", answers.constitution ?? fill("specs/constitution.md", { project: answers.project }));
+  // The regulated profile starts with the HIPAA and SOC 2 packs unless the
+  // answers name others (an empty list for none).
+  const packs = answers.packs ?? (profile === "regulated" ? ["hipaa-security", "soc2-change"] : []);
+  let constitution = answers.constitution ?? fill("specs/constitution.md", { project: answers.project });
+  for (const name of packs) constitution = addPack(constitution, readFileSync(path.join(templates, "packs", `${name}.md`), "utf8")) ?? constitution;
+  writeNew("specs/constitution.md", constitution);
+  // The security checklists: always in the regulated profile, and whenever
+  // the answers give deployment types.
+  if (profile === "regulated" || (answers.deployment ?? []).length > 0) {
+    for (const name of ["README.md", "hipaa.md", "internal.md", "cloud.md", "public.md"]) writeNew(`specs/security/${name}`, fill(`specs/security/${name}`, {}));
+  }
   writeNew(
     "specs/state.md",
     answers.stateText ??
@@ -491,6 +504,9 @@ function write(root, answers, { dryRun }) {
   if (!dryRun && answers.ci !== false) {
     console.log("\nNext, for a repo admin: make the gate and the reviewers binding with branch protection.");
     console.log("Print the exact command with: node .flagship/scripts/codeowners.mjs --protection");
+  }
+  if (!dryRun && (answers.deployment ?? []).some((row) => row.type === "internal-cloud")) {
+    console.log("\nFor internal-cloud infrastructure, consider adding Checkov (https://www.checkov.io) to CI: it checks Terraform, CloudFormation and Bicep against cloud security rules, beyond the gate's internet-exposure check.");
   }
   return 0;
 }
@@ -569,6 +585,13 @@ function validate(answers) {
     for (const area of (answers.highImpact ?? []).filter((item) => item.selected !== false)) {
       if ((area.reviewers ?? []).length === 0) problems.push(`answers: the regulated profile needs reviewers for the high-impact area "${area.area}"`);
     }
+  }
+  for (const [i, row] of (answers.deployment ?? []).entries()) {
+    if (!Array.isArray(row.paths) || row.paths.length === 0) problems.push(`answers: deployment[${i}] has no paths`);
+    if (!DEPLOYMENT_TYPES.includes(row.type)) problems.push(`answers: deployment[${i}] type "${row.type}" is not one of ${DEPLOYMENT_TYPES.join(", ")}`);
+  }
+  for (const name of answers.packs ?? []) {
+    if (!existsSync(path.join(packsDir() ?? "", `${name}.md`))) problems.push(`answers: no constitution pack "${name}"`);
   }
   for (const area of answers.areaRules ?? []) {
     if (!area.folder || !Array.isArray(area.rules) || area.rules.length === 0) problems.push(`answers: areaRules entries need a folder and rules`);

@@ -42,6 +42,20 @@ export function table(lines, firstLine = 1) {
   return { headers, rows };
 }
 
+/** Every pipe table in `lines`, in order. */
+export function tables(lines, firstLine = 1) {
+  const found = [];
+  let i = 0;
+  while (i < lines.length) {
+    const rest = table(lines.slice(i), firstLine + i);
+    if (!rest) break;
+    found.push(rest);
+    const start = lines.slice(i).findIndex((line) => line.trim().startsWith("|"));
+    i += start + 1 + rest.rows.length + 1;
+  }
+  return found;
+}
+
 /** The first table under a `## title` heading, or null. */
 export function sectionTable(markdown, title, level = 2) {
   const found = section(markdown, title, level);

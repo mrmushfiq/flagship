@@ -37,7 +37,7 @@ Record each result as **works**, **partial** (say what) or **missing**.
 | The seven skills are listed (note the names: `/flagship:next` or `/next`?) | | | | | |
 | `next` runs when you type "what's next?" without the slash | | | | | |
 | `propose` does **not** run unless typed (disable-model-invocation) | | | | | |
-| The nine roles are listed as agents (note the names) | | | | | |
+| The ten roles are listed as agents (note the names) | | | | | |
 | The `flagship` coordinator agent is listed (Copilot only) | n/a | n/a | | | |
 | No agent or hook appears twice | | | | | |
 | `${CLAUDE_PLUGIN_ROOT}` in a skill reaches the model expanded (ask: "what path does the propose skill give for spec-lint?") | | | | | |

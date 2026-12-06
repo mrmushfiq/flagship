@@ -6,6 +6,7 @@
 .codex/agents/frontend-engineer.toml
 .codex/agents/planner.toml
 .codex/agents/qa-engineer.toml
+.codex/agents/security-reviewer.toml
 .codex/agents/ux-designer.toml
 .agents/skills/flagship-apply/SKILL.md
 .agents/skills/flagship-constitution/SKILL.md
@@ -15,6 +16,8 @@
 .agents/skills/flagship-init/templates/AGENTS.md.tmpl
 .agents/skills/flagship-init/templates/CLAUDE.md.tmpl
 .agents/skills/flagship-init/templates/area-AGENTS.md.tmpl
+.agents/skills/flagship-init/templates/packs/hipaa-security.md
+.agents/skills/flagship-init/templates/packs/soc2-change.md
 .agents/skills/flagship-init/templates/specs/README.md
 .agents/skills/flagship-init/templates/specs/_templates/copy.md
 .agents/skills/flagship-init/templates/specs/_templates/design-ux.md
@@ -27,6 +30,11 @@
 .agents/skills/flagship-init/templates/specs/constitution.md
 .agents/skills/flagship-init/templates/specs/project.md
 .agents/skills/flagship-init/templates/specs/recipes/README.md
+.agents/skills/flagship-init/templates/specs/security/README.md
+.agents/skills/flagship-init/templates/specs/security/cloud.md
+.agents/skills/flagship-init/templates/specs/security/hipaa.md
+.agents/skills/flagship-init/templates/specs/security/internal.md
+.agents/skills/flagship-init/templates/specs/security/public.md
 .agents/skills/flagship-init/templates/specs/state.md
 .agents/skills/flagship-models/SKILL.md
 .agents/skills/flagship-next/SKILL.md
@@ -50,6 +58,7 @@
 .flagship/scripts/lib/scan.mjs
 .flagship/scripts/models.mjs
 .flagship/scripts/owners.mjs
+.flagship/scripts/packs.mjs
 .flagship/scripts/record.mjs
 .flagship/scripts/scan.mjs
 .flagship/scripts/slices.mjs

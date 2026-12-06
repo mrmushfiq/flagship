@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { section, table, codeSpans, unquote } from "./markdown.mjs";
+import { section, table, tables, codeSpans, unquote } from "./markdown.mjs";
 
 export function loadChange(folder) {
   const read = (name) => {
@@ -230,6 +230,7 @@ function parseDesign(text) {
   const plan = section(text, "Test plan");
   const exceptions = section(text, "Ownership exceptions");
   const contracts = section(text, "Contracts") ?? section(text, "Contract");
+  const threat = section(text, "Threat model");
   const planRows = plan ? table(plan.lines, plan.firstLine)?.rows ?? [] : [];
   return {
     constitution,
@@ -258,8 +259,25 @@ function parseDesign(text) {
     contracts: contracts
       ? { line: contracts.startLine, empty: contracts.lines.join("\n").replace(/<!--[\s\S]*?-->/g, "").trim().replace(/^none\.?$/i, "") === "" }
       : null,
+    // | ID | Status | Note |: one row per checklist item the reviewer marked.
+    threatModel: threat
+      ? {
+          line: threat.startLine,
+          // One table per checklist, each under its own ### heading.
+          rows: tables(uncomment(threat.lines), threat.firstLine).filter((found) => /^id$/i.test(found.headers[0] ?? "")).flatMap((found) => found.rows).map((row) => ({
+            id: unquote(row.cells[0] ?? "").replace(/\*/g, ""),
+            status: (row.cells[1] ?? "").trim().toLowerCase().match(/^(checked|n\/a|finding)\b/)?.[1] ?? null,
+            line: row.line,
+          })),
+        }
+      : null,
     lineCount: lines.length,
   };
+}
+
+/** Lines with HTML comments blanked, so line numbers still match. */
+function uncomment(lines) {
+  return lines.join("\n").replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, "")).split("\n");
 }
 
 /** "II", "II. Tests first", "Art. II", "Article II" -> "II" */

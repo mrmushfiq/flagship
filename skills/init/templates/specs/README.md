@@ -44,7 +44,7 @@ product.
 | 2. Clarify | main session asks the owner | answers recorded in `proposal.md` | No open `[NEEDS CLARIFICATION]` |
 | 3. Copy | `content-writer` | `copy.md` with sources | Only if words change |
 | 4. Visual | `ux-designer` | `design-ux.md` | Only if the look changes |
-| 5. Analyze | main session runs `spec-lint`; `architect` for high-impact changes | findings fixed in the folder | Checklist below passes |
+| 5. Analyze | main session runs `spec-lint`; `architect` for high-impact changes; `security-reviewer` when a high-impact change touches a security area in a deployment path | findings fixed in the folder | Checklist below passes |
 | 6. Approve | owner | `Status: Approved <date> by owner` in `proposal.md` | **Owner** |
 | 7. Branch | main session | spec committed on `flagship/<change-id>` (from the base in `specs/project.md`) and pushed | |
 | 8. Build | `frontend-engineer`, `backend-engineer` | pull request | Full check green |

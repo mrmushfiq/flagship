@@ -46,6 +46,21 @@ question, not here.>
 |---|---|
 | | |
 
+## Threat model
+<!-- Only for a tier-3 change whose files are in a security area and a
+path under ## Deployment in specs/project.md (spec-lint says when). The
+security-reviewer drafts it; the main session pastes it here; a person
+signs it off by approving the spec. Delete this section otherwise.
+Data flow, where patient data goes, attack paths, then one table per
+checklist in specs/security/ that applies, every item marked checked,
+n/a (with why) or finding:
+
+### hipaa (internal-onprem: services/records/**)
+| ID | Status | Note |
+|---|---|---|
+| H-01 | checked | ... |
+-->
+
 ## Risks
 
 - <What could go wrong, and how the plan reduces it.>

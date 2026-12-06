@@ -82,8 +82,8 @@ export function gate(root, project, { base, head, headRef }) {
     "Sensitive data",
     scanned.failures.length === 0 ? "pass" : "fail",
     scanReport({ ...scanned, notes: [] }),
-    "Remove the value from the pull request (and rotate a real key: it is in the branch history), or, for fake data that only looks real, move it into a folder under \"Sensitive data > Allowed\" in `specs/project.md`; adding a folder there is its own pull request, approved by a rule-file reviewer.",
-    scanned.notes.map((item) => `${item.file}:${item.line}: ${item.kind === "log" ? "a log line names a patient field" : `possible patient data (${item.rule})`}: \`${item.sample.replace(/`/g, "'")}\``),
+    "Each finding above says what to do instead and who approves an exception. A real key stays in the branch history: rotate it.",
+    scanned.notes.map((item) => `${item.file}:${item.line}: ${{ log: "a log line names a patient field", patient: `possible patient data (${item.rule})`, exposure: `${item.rule}${item.type ? ` (${item.type})` : ""}`, tracker: "a third-party script on a page (PB-04 for public apps)" }[item.kind]}: \`${item.sample.replace(/`/g, "'")}\``),
   );
 
   const { folder, slice } = locateChange(root, base, head, headRef);

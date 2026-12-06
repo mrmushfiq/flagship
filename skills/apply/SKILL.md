@@ -119,7 +119,11 @@ Give each checker the packet: it reads the riskiest files first.
   No QA.
 - Tier 2: `code-reviewer` and `qa-engineer`, plus `ux-designer` in
   critique mode if the change has `design-ux.md` or alters a screen.
-- Tier 3: the tier-2 set, plus `architect` as a second reviewer.
+- Tier 3: the tier-2 set, plus `architect` as a second reviewer, and
+  `security-reviewer` when `design.md` has a `## Threat model`: it checks
+  the built code against the threat model and returns updated rows.
+  Paste any change into `design.md` (a `finding` stays until fixed or
+  waived) and record its findings in `record.md` like any reviewer's.
 
 Set the step in `specs/state.md` to "review".
 

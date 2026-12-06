@@ -1,6 +1,6 @@
 ---
 name: init
-description: Set up Flagship in this repo. Detects the layout and stack, asks at most four questions (owners, high-impact areas, check commands, owner-only commands and the profile; one more round when regulated, for reviewers, approved models and fake-data folders), writes AGENTS.md, the specs folder, the constitution draft, the state file, both settings files, the CI gate and CODEOWNERS, then stops for the owner to ratify the constitution. Options --vendor and --vendor codex copy Flagship into the repo.
+description: Set up Flagship in this repo. Detects the layout and stack, asks at most four questions (owners, high-impact areas, check commands, owner-only commands and the profile; one more round when regulated, for reviewers, approved models, fake-data folders and where each app runs), writes AGENTS.md, the specs folder, the constitution draft, the state file, both settings files, the CI gate and CODEOWNERS, then stops for the owner to ratify the constitution. Options --vendor and --vendor codex copy Flagship into the repo.
 argument-hint: "[--vendor | --vendor codex]"
 disable-model-invocation: true
 ---
@@ -45,7 +45,7 @@ lists; they feed the constitution and the state file.
    **profile**, standard (recommended for most repos) or regulated (for
    healthcare and other audited code: human reviewers required on
    high-impact areas and on the files that hold rules).
-5. **The regulated round** (regulated only, one call of up to three
+5. **The regulated round** (regulated only, one call of up to four
    questions):
    - **Reviewers**, below.
    - **Approved models**: the models your agreements cover (a business
@@ -54,6 +54,15 @@ lists; they feed the constitution and the state file.
    - **Fake-data folders**: folders of made-up test data the scan skips
      (`answers.sensitive.allowed`, such as `test/fixtures/**`), and any
      data dumps or exports to add to `answers.sensitive.dataFiles`.
+   - **Where each app runs**: for each app folder, `internal-onprem`
+     (staff tools on your own servers, over the VPN), `internal-cloud`
+     (staff tools on AWS or Azure in a private network) or `public`
+     (patient-facing, on the open internet). It decides which security
+     checklists in `specs/security/` a sensitive change must clear, and
+     the gate fails infrastructure code that opens an internal app to the
+     internet. Recommended: what the README, infrastructure code or
+     deploy config suggests. Into `answers.deployment` as
+     `[{ paths: ["apps/staff/**"], type: "internal-onprem" }]`.
    Patient data scanning is `block` in the regulated profile; say so,
    and that fake values pass (SSN 000-00-0000, MRN 00000, a 1900 birth
    date).
@@ -71,7 +80,11 @@ Pre-select the Patient data high-impact area when detection found
 patient folders, and always in the regulated profile. Fold reviewers into `answers.highImpact[].reviewers`,
 `answers.owners[].reviewers` and `answers.ruleReviewers`; the profile
 into `answers.profile`; approved models into `answers.approvedModels`;
-and set `answers.sensitive.patient` to `block` when regulated. If `existing.codeowners` is true, init keeps that
+and set `answers.sensitive.patient` to `block` when regulated. The
+regulated profile also writes the security checklists and adds two
+constitution packs after your articles, HIPAA security and SOC 2 change
+management (`answers.packs`; `[]` for none; `packs.mjs --list` shows
+them). If `existing.codeowners` is true, init keeps that
 file: show `codeowners.mjs` output as the proposed file to merge.
 
 Fold the answers into `answers`. Also fill: `product` (one or two lines
@@ -85,7 +98,7 @@ TODO file, one line each).
 ## 3. Draft the constitution
 
 From the rule files, the README, CI checks and the guardrails found:
-3 to 9 principles in the format of
+3 to 9 principles (plus any packs) in the format of
 `${CLAUDE_PLUGIN_ROOT}/skills/init/templates/specs/constitution.md`, each with MUST/SHOULD,
 **Why:** and **Checked by:**, citing detailed rule files with
 **Standard:**. Don't invent principles; if a source doesn't support one,
@@ -124,7 +137,9 @@ One short list of what was written (including
 and `.github/CODEOWNERS` when there are reviewers). Then say that the
 gate and the reviewers bind only with branch protection, which needs a
 repo admin: show `codeowners.mjs --protection` and offer to save it for
-them. Never run it yourself. Then three lines on how it works:
+them. Never run it yourself. When a folder is `internal-cloud`, suggest
+adding Checkov to CI for the infrastructure code (init prints the
+note). Then three lines on how it works:
 `specs/state.md` says where things stand; `/flagship:propose <goal>`
 writes a spec and asks for your approval; `/flagship:apply <id>` builds
 it and asks which findings to fix. Offer to delete an old handoff doc

@@ -9,7 +9,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES, regulatedProblems } from "./lib/project.mjs";
+import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES, regulatedProblems, deploymentOf, checklistItems, CHECKLISTS } from "./lib/project.mjs";
 import { loadChange, sliceDependencies } from "./lib/change.mjs";
 import { modelTableProblems, approvedModelProblems } from "./lib/models.mjs";
 
@@ -92,6 +92,9 @@ function checkChange(root, folder, { draft = false } = {}) {
     checkTasks(change, requirements, project, proposal, tasksFile, at);
     if (change.tasks.slices.length > 0) checkSlices(change, tasksFile, path.join(folder, "design.md"), at);
   }
+
+  // Threat model
+  if (change.tasks) checkThreatModel(root, change, project, proposal, path.join(folder, "design.md"), at);
 
   // Design
   const designFile = path.join(folder, "design.md");
@@ -244,6 +247,44 @@ function checkSlices(change, tasksFile, designFile, at) {
   else if (merge.mode === "flag" && !merge.flag) at(tasksFile, merge.line, 'a flag merge names the flag: Merge: flag `<name>`');
   if (waits && (!change.design || !change.design.contracts || change.design.contracts.empty)) {
     at(designFile, change.design?.contracts?.line ?? null, 'slices depend on each other, so design.md needs a "## Contracts" section: the endpoints, request and response shapes, errors and shared types they build against');
+  }
+}
+
+/**
+ * A tier-3 change that touches a security area (patient data, auth,
+ * infrastructure by default) in a path with a deployment type needs a
+ * threat model that marks every item of that type's checklists.
+ */
+function checkThreatModel(root, change, project, proposal, designFile, at) {
+  if (proposal.tier !== 3 || project.deployment.length === 0) return;
+  const types = new Set();
+  for (const task of change.tasks.tasks) {
+    for (const file of task.files) {
+      const areas = impactAreas(file, project.highImpact);
+      if (!areas.some((area) => project.securityAreas.includes(area))) continue;
+      const type = deploymentOf(file, project.deployment);
+      if (type) types.add(type);
+    }
+  }
+  if (types.size === 0) return;
+  const lists = [...new Set([...types].flatMap((type) => CHECKLISTS[type]))];
+  const model = change.design?.threatModel ?? null;
+  if (!model) {
+    at(designFile, null, `no "## Threat model": this tier-3 change touches ${[...types].join(" and ")} code in a security area, so the security reviewer marks every item of ${lists.map((name) => `specs/security/${name}.md`).join(", ")}`);
+    return;
+  }
+  const marked = new Map(model.rows.map((row) => [row.id, row]));
+  for (const name of lists) {
+    const items = checklistItems(root, name);
+    if (items === null) {
+      at(designFile, model.line, `specs/security/${name}.md is missing; restore it from Flagship's templates (init writes it in the regulated profile)`);
+      continue;
+    }
+    for (const id of items) {
+      const row = marked.get(id);
+      if (!row) at(designFile, model.line, `threat model doesn't mark ${id} (specs/security/${name}.md): checked, n/a or finding`);
+      else if (!row.status) at(designFile, row.line, `threat model row ${id}: status must be checked, n/a or finding`);
+    }
   }
 }
 

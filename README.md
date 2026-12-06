@@ -139,6 +139,7 @@ or you say so. To add an area, add a row to the High-impact table;
 | backend-engineer | Builds `server`, `data` and `infra` tasks | `claude-sonnet-5-5` | high |
 | qa-engineer | Acceptance map and extra tests | `claude-sonnet-5-5` | medium |
 | code-reviewer | Reviews each pull request | `claude-opus-5-5` | medium |
+| security-reviewer | Drafts the threat model for sensitive high-impact changes; a person signs it off | `claude-opus-5-5` | high |
 | doc-sync | Checks status docs against `main` | `claude-haiku-5-5` | low |
 
 Specs and reviews decide what everything else does, so they run on Opus.
@@ -214,7 +215,8 @@ Prompts are guidance. These are enforced:
 - **Scripts:** `spec-lint` checks the analyze items a script can check,
   `check-copy` checks the shipped words against the approved ones, and
   `owners` checks ownership.
-- **Read-only roles** (architect, code-reviewer, doc-sync) have no edit
+- **Read-only roles** (architect, code-reviewer, security-reviewer,
+  doc-sync) have no edit
   tools in Claude Code. Copilot and Codex can't remove the shell from
   them, so there it is an instruction.
 

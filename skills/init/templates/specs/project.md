@@ -65,6 +65,22 @@ Allowed lists folders of fake data that are never scanned. Agents never
 open Data files. Change this section only in its own pull request; in
 the regulated profile a rule-file reviewer must approve it.
 
+## Deployment
+| Paths | Type |
+|---|---|
+{{deploymentRows}}
+
+- Security review for: {{securityAreas}}
+
+Where each app runs: `internal-onprem` (your servers, over the VPN),
+`internal-cloud` (AWS or Azure in a private network, over the VPN) or
+`public` (the open internet). A tier-3 change whose files are in one of
+the areas above and in a path listed here needs a threat model in
+`design.md` that marks every item of the checklists in `specs/security/`
+for that type; the `security-reviewer` drafts it and a person signs it
+off. Infrastructure code that opens a resource to the internet fails the
+gate in an internal path. Leave the table empty to turn this off.
+
 ## Approved models
 {{approvedModels}}
 

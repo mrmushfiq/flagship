@@ -58,6 +58,29 @@ export const LOG_RULE = {
     /\b(?:console\.(?:log|info|warn|error|debug)|logger\.\w+|log\.(?:info|warn|warning|error|debug|trace)|logging\.\w+|print|println|System\.out\.print\w*|fmt\.Print\w*)\s*\(.*\b(?:ssn|social_?security\w*|dob|date_?of_?birth|birth_?date|mrn|medical_?record\w*|diagnos\w*|patient\w*)\b/i,
 };
 
+/** Infrastructure code that makes a resource reachable from the internet. */
+export const EXPOSURE_RULES = [
+  { rule: "open to the internet (0.0.0.0/0)", regex: /["'\s=:[]0\.0\.0\.0\/0\b|["'\s=:[]::\/0\b/ },
+  { rule: "public storage ACL", regex: /\bacl\s*[:=]\s*["']?public-read/i },
+  { rule: "public access block turned off", regex: /\b(?:block_public_acls|block_public_policy|restrict_public_buckets|ignore_public_acls)\s*[:=]\s*false\b/i },
+  { rule: "publicly accessible database", regex: /\bpublicly_accessible\s*[:=]\s*true\b|"PubliclyAccessible"\s*:\s*true/i },
+  { rule: "internet-facing load balancer", regex: /internet-facing|\binternal\s*=\s*false\b/i },
+  { rule: "Azure public network access", regex: /\b(?:public_network_access_enabled|allow_blob_public_access|allow_nested_items_to_be_public)\s*[:=]\s*true\b|publicNetworkAccess["']?\s*:\s*["']Enabled/i },
+  { rule: "Kubernetes LoadBalancer service", regex: /^\s*type:\s*LoadBalancer\b/ },
+];
+
+/** A script from another site added to a page: analytics and tracking can send patient data out. */
+export const TRACKER_RULE = {
+  rule: "third-party script on a page",
+  regex: /<script[^>]+src=["']?(?:https?:)?\/\/|googletagmanager|google-analytics|gtag\(|\bfbq\(|connect\.facebook\.net|hotjar|mixpanel|segment\.(?:com|io)|fullstory|heap(?:analytics)?\.|amplitude|posthog|clarity\.ms/i,
+};
+
+const IAC_FILE = /\.(?:tf|tfvars|hcl|bicep)$|(?:^|\/)(?:k8s|kubernetes|helm|charts|infra|terraform|cloudformation|cdk|deploy|pulumi)\/.+\.(?:ya?ml|json|ts|py)$/i;
+const PAGE_FILE = /\.(?:html?|jsx|tsx|vue|svelte|astro|erb|hbs|liquid|php|ejs)$/i;
+
+export const isIacFile = (file) => IAC_FILE.test(file);
+export const isPageFile = (file) => PAGE_FILE.test(file);
+
 export const DEFAULT_DATA_FILES = ["*.dump", "*.bak", "exports/**", "dumps/**"];
 const MODES = ["block", "warn", "off"];
 
@@ -108,7 +131,7 @@ export function isDataFile(file, config) {
  * Findings in a piece of text: { kind: "secret" | "patient" | "log", rule,
  * sample, line }. sample is shortened, so a report never repeats the value.
  */
-export function scanText(text, { patient = false, logs = false } = {}) {
+export function scanText(text, { patient = false, logs = false, iac = false, page = false } = {}) {
   const findings = [];
   const lines = String(text).split("\n");
   lines.forEach((line, i) => {
@@ -123,6 +146,11 @@ export function scanText(text, { patient = false, logs = false } = {}) {
       }
     }
     if (logs && LOG_RULE.regex.test(line)) findings.push({ kind: "log", rule: LOG_RULE.rule, sample: line.trim().slice(0, 80), line: i + 1 });
+    if (iac) {
+      const hit = EXPOSURE_RULES.find(({ regex }) => regex.test(line));
+      if (hit) findings.push({ kind: "exposure", rule: hit.rule, sample: line.trim().slice(0, 80), line: i + 1 });
+    }
+    if (page && TRACKER_RULE.regex.test(line)) findings.push({ kind: "tracker", rule: TRACKER_RULE.rule, sample: line.trim().slice(0, 80), line: i + 1 });
   });
   return findings;
 }
@@ -158,6 +186,13 @@ export function blockMessage(kind, { file = null, rule }) {
       `flagship guard: blocked. ${file} is a data file (\"Sensitive data > Data files\" in specs/project.md); agents never open data dumps or exports.`,
       "Do instead: work from the schema, a small fake sample in an allowed folder, or a description of the data. A person opens the file if needed.",
       "If this kind of file holds no real data: take its pattern out of \"Data files\" in specs/project.md, in its own pull request, approved by a rule-file reviewer.",
+    ].join("\n");
+  }
+  if (kind === "exposure") {
+    return [
+      `flagship: this makes a resource reachable from the internet (${rule})${where}, but the path is an internal app (Deployment in specs/project.md).`,
+      "Do instead: keep it private: reach it over the VPN or a private endpoint, and restrict network rules to your internal ranges.",
+      "If it really must be public: it isn't an internal app any more. Change its type to public under Deployment in specs/project.md, in its own pull request a rule-file reviewer approves, and run the public checklist (specs/security/public.md).",
     ].join("\n");
   }
   throw new Error(`unknown block kind ${kind}`);

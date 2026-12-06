@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { section, sectionTable, codeSpans, bullets, unquote } from "./markdown.mjs";
+import { section, sectionTable, table, codeSpans, bullets, unquote } from "./markdown.mjs";
 import { compile, compareSpecificity } from "./glob.mjs";
 
 export const ROLES = [
@@ -17,6 +17,7 @@ export const ROLES = [
   "backend-engineer",
   "qa-engineer",
   "code-reviewer",
+  "security-reviewer",
   "doc-sync",
 ];
 export const BUILDERS = ["frontend-engineer", "backend-engineer"];
@@ -58,7 +59,7 @@ export function loadProject(root) {
   const file = path.join(root, "specs", "project.md");
   const problems = [];
   if (!existsSync(file)) {
-    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], branches: parseBranches(""), profile: "standard", approvedModels: [], problems: [`${rel(root, file)}: missing`] };
+    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], branches: parseBranches(""), profile: "standard", approvedModels: [], deployment: [], securityAreas: DEFAULT_SECURITY_AREAS, problems: [`${rel(root, file)}: missing`] };
   }
   const text = readFileSync(file, "utf8");
   const where = (line) => `${rel(root, file)}:${line}`;
@@ -105,6 +106,20 @@ export function loadProject(root) {
     models.push({ role, claudeModel, claudeEffort, copilotModel, codexModel, codexEffort, line: row.line });
   }
 
+  const deployment = [];
+  const deploymentSection = section(text, "Deployment");
+  const deploymentTable = deploymentSection ? table(deploymentSection.lines, deploymentSection.firstLine) : null;
+  for (const row of deploymentTable?.rows ?? []) {
+    const [pathCell = "", typeCell = ""] = row.cells;
+    const patterns = patternsIn(pathCell);
+    const type = unquote(typeCell);
+    if (patterns.length === 0) problems.push(`${where(row.line)}: Deployment row has no paths`);
+    if (!DEPLOYMENT_TYPES.includes(type)) problems.push(`${where(row.line)}: unknown deployment type "${type}" (use ${DEPLOYMENT_TYPES.join(", ")})`);
+    deployment.push({ patterns, type, line: row.line, matchers: patterns.map(compile) });
+  }
+  const reviewLine = deploymentSection ? bullets(deploymentSection.lines, deploymentSection.firstLine).find((item) => /^security review for:/i.test(item.text)) : null;
+  const securityAreas = reviewLine ? patternsIn(reviewLine.text.replace(/^security review for:\s*/i, "")) : DEFAULT_SECURITY_AREAS;
+
   const approvedSection = section(text, "Approved models");
   const approvedModels = approvedSection ? bullets(approvedSection.lines, approvedSection.firstLine).map((item) => unquote(item.text.split(/\s+[—–(-]\s*/)[0].trim())).filter(Boolean) : [];
 
@@ -113,7 +128,35 @@ export function loadProject(root) {
   const profile = profileItem ? unquote(profileItem.text.replace(/^profile:\s*/i, "")).toLowerCase() : "standard";
   if (!PROFILES.includes(profile)) problems.push(`${where(profileItem.line)}: unknown profile "${profile}" (use ${PROFILES.join(" or ")})`);
 
-  return { owners, highImpact, ownerOnly, copySources, models, approvedModels, branches: parseBranches(text), profile, problems, file };
+  return { owners, highImpact, ownerOnly, copySources, models, approvedModels, deployment, securityAreas, branches: parseBranches(text), profile, problems, file };
+}
+
+export const DEPLOYMENT_TYPES = ["internal-onprem", "internal-cloud", "public"];
+export const DEFAULT_SECURITY_AREAS = ["Patient data", "Auth and security", "Infra and deploy"];
+
+/** The checklists in specs/security/ that each deployment type must clear. */
+export const CHECKLISTS = {
+  "internal-onprem": ["hipaa", "internal"],
+  "internal-cloud": ["hipaa", "internal", "cloud"],
+  public: ["hipaa", "internal", "cloud", "public"],
+};
+
+/** The deployment type of a repo path: the most specific Deployment row, or null. */
+export function deploymentOf(filePath, deployment) {
+  let best = null;
+  for (const row of deployment) {
+    for (const matcher of row.matchers) {
+      if (matcher.test(filePath) && (!best || compareSpecificity(matcher.specificity, best.specificity) > 0)) best = { type: row.type, specificity: matcher.specificity };
+    }
+  }
+  return best?.type ?? null;
+}
+
+/** Item IDs (**H-01**) of one checklist in specs/security/, or null when the file is missing. */
+export function checklistItems(root, name) {
+  const file = path.join(root, "specs", "security", `${name}.md`);
+  if (!existsSync(file)) return null;
+  return [...readFileSync(file, "utf8").matchAll(/^\s*[-*]\s+\*\*([A-Z]{1,4}-\d{2,3})\*\*/gm)].map((match) => match[1]);
 }
 
 export const PROFILES = ["standard", "regulated"];
@@ -279,6 +322,18 @@ export function loadConstitution(root) {
   });
   if (articles.length === 0) problems.push(`${rel(root, file)}: no articles ("### I. <name>")`);
   return { version, ratified, amended, articles, problems, file };
+}
+
+export function numberToRoman(number) {
+  const pairs = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+  let out = "";
+  for (const [value, letters] of pairs) {
+    while (number >= value) {
+      out += letters;
+      number -= value;
+    }
+  }
+  return out;
 }
 
 export function romanToNumber(roman) {

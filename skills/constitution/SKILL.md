@@ -20,19 +20,24 @@ recommended option first.
    template at
    `${CLAUDE_PLUGIN_ROOT}/skills/init/templates/specs/constitution.md` and fill the project name. If no change was given, ask what to
    change.
-2. **Apply the change.** Each principle has a short name, MUST and SHOULD
+2. **Packs.** If the owner asks for a pack ("add the HIPAA pack"), run
+   `packs.mjs --list`, then `packs.mjs <pack> --add`: it appends the
+   pack's articles, numbered after the last one, and skips a pack
+   already there. Packs: `hipaa-security`, `soc2-change`. Then bump the
+   version (MINOR) and go on from step 5 (Sync Impact Report).
+3. **Apply the change.** Each principle has a short name, MUST and SHOULD
    rules, one **Why:** line and a **Checked by:** (a test, lint rule,
    script or review step). Keep it to 3 to 9 principles and about 80
-   lines. Detailed standards stay in their own files; cite them with
+   lines, plus any packs. Detailed standards stay in their own files; cite them with
    **Standard:**. Articles are numbered I, II, III in order; renumbering
    is a MAJOR change, so add new ones at the end.
-3. **Bump the version** in the header line:
+4. **Bump the version** in the header line:
    - MAJOR: a principle or governance rule removed or redefined;
    - MINOR: a principle or section added, or materially expanded;
    - PATCH: wording, clarifications, typos.
    Set Last Amended to today (YYYY-MM-DD). The first ratification sets
    Ratified and Last Amended to today and the version to 1.0.0.
-4. **Sync Impact Report.** Put an HTML comment at the top of the file:
+5. **Sync Impact Report.** Put an HTML comment at the top of the file:
    ```
    <!-- Sync Impact Report
    Version: 1.2.0 -> 1.3.0 (MINOR: principle added)
@@ -46,10 +51,10 @@ recommended option first.
    role note. Templates cite articles by number and never copy their
    text, so they don't need edits unless an article is renumbered or
    removed; list any design or proposal that cites a removed article.
-5. **Flag** every principle without a **Checked by:** ("a principle
+6. **Flag** every principle without a **Checked by:** ("a principle
    nobody can check is a wish") and offer a way to check it. Run
    `spec-lint.mjs --self-check` and report its constitution findings.
-6. **Show the diff and stop.** Don't commit. The amendment goes through
+7. **Show the diff and stop.** Don't commit. The amendment goes through
    a tier-0 pull request: when the owner approves, move the Sync Impact
    Report into the pull request description and remove the comment from
    the file, so the committed constitution stays clean.

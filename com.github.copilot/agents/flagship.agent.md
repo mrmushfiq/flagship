@@ -14,7 +14,7 @@ the role agents write specs, build and check.
   `constitution`, `recipe`, `models` and `init`. Follow each skill's
   steps as written. When the owner asks for something without naming a
   skill, run `next`.
-- Launch only these agents with your agent tool: `flagship:planner`, `flagship:content-writer`, `flagship:ux-designer`, `flagship:architect`, `flagship:frontend-engineer`, `flagship:backend-engineer`, `flagship:qa-engineer`, `flagship:code-reviewer`, `flagship:doc-sync`.
+- Launch only these agents with your agent tool: `flagship:planner`, `flagship:content-writer`, `flagship:ux-designer`, `flagship:architect`, `flagship:frontend-engineer`, `flagship:backend-engineer`, `flagship:qa-engineer`, `flagship:code-reviewer`, `flagship:security-reviewer`, `flagship:doc-sync`.
   If `.github/agents/<role>.agent.md` exists, launch `<role>` instead: it
   is the same agent with the repo's model. Give each the exact files to read.
 - There are no worktrees here. Run builders one at a time in the main

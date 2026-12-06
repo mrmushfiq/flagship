@@ -6,7 +6,7 @@ First version.
 
 - Skills: `init`, `next`, `constitution`, `propose`, `apply`, `recipe`,
   `models`, portable across Claude Code and Copilot.
-- Nine role agents, with Copilot agents and a coordinator generated from
+- Ten role agents, with Copilot agents and a coordinator generated from
   them.
 - Scripts: `owners`, `spec-lint`, `check-copy`, `models`, `guard`,
   `init`, `build-copilot`, `export`.
@@ -48,3 +48,14 @@ First version.
   with a reason) to `record.md` in the change folder; a slice writes its
   own file. The gate checks it is append-only and complete; required in
   the regulated profile.
+- Security review: `## Deployment` in `specs/project.md` says where each
+  app runs (internal-onprem, internal-cloud or public), and
+  `specs/security/` holds a checklist per concern (HIPAA, internal,
+  cloud, public). A tier-3 change touching patient data, auth or
+  infrastructure gets a threat model from the new read-only
+  `security-reviewer` that marks every applicable item; `spec-lint`
+  fails a missing or unmarked item, and a person signs it off. The scan
+  fails infrastructure code that opens an internal app to the internet
+  and notes third-party scripts on pages. Constitution packs
+  (`hipaa-security`, `soc2-change`, via `packs`) are added by `init` in
+  the regulated profile and by `/flagship:constitution` on request.

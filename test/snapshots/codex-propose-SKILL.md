@@ -104,6 +104,12 @@ base. Then the Next block.
    `ux-designer` for `design-ux.md`, with the folder's absolute path. If
    it renders directions, ask the owner to pick one first.
 6. **Analyze** (below). For tier 3, also launch `architect` on the folder.
+   If a tier-3 task's files are in a security area and a deployment path
+   (`## Deployment` in `specs/project.md`; spec-lint says "no ## Threat
+   model" when they are), launch `security-reviewer` on the folder at the
+   same time. It is read-only: paste the `## Threat model` it returns into
+   `design.md` yourself, word for word, and record its findings
+   (`F<n>`) in `record.md`.
    For a tier-3 builder, `propose` writes the `builder (high-impact)`
    model into Impact → Models for the owner to approve with the spec.
 
@@ -133,7 +139,10 @@ One screen:
 - the tasks by role, and any model escalation; for a sliced change, the
   slices with owner, assignee and what each waits for, and the merge
   mode (integration branch or flag),
-- the spec-lint result and any architect findings.
+- the spec-lint result and any architect findings,
+- for a change with a threat model: the deployment types, the checklist
+  items marked `finding`, and that a person signs the threat model off by
+  approving (the security reviewer never does).
 
 Update the change's row in `specs/state.md` to "your approval". Then ask:
 - **Approve and build** (recommended): set `**Status:** Approved <date>
