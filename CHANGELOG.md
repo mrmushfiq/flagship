@@ -12,3 +12,8 @@ First version.
   `init`, `build-copilot`, `export`.
 - Codex export and a vendored Claude Code copy.
 - A worked example mapping an existing agent setup onto Flagship.
+- The CI gate: `trace` writes a review packet (riskiest files first,
+  every file against its task, every requirement against its test) and
+  `gate` runs it with the approval, spec-lint and copy checks on every
+  pull request. `init` writes the workflow and copies the scripts into
+  `.flagship/scripts/`.

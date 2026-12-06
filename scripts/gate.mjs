@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+// The Flagship gate: every check a pull request must pass, run in CI.
+//
+//   node gate.mjs --base <ref> [--head <ref>] [--head-ref <branch>] [--out <file>] [--root <dir>]
+//       Runs the checks and writes the review packet (Markdown) to --out,
+//       to $GITHUB_STEP_SUMMARY when set, and to stdout.
+//   node gate.mjs --post <file> --pr <number>
+//       Posts the packet as one pull request comment, or updates the one
+//       posted before (needs gh and GH_TOKEN; GITHUB_REPOSITORY names the repo).
+//
+// Checks, in order: the repo self-check; the change's spec is approved;
+// spec-lint on the change folder; check-copy when it has copy.md; and the
+// trace (every changed file has an owner and a task, every requirement a
+// test). A pull request with no change folder is tier 0: only the
+// self-check and the trace run.
+// Exit 0: every check passed. 1: a check failed. 2: usage error.
+
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { projectRoot, loadProject, rel } from "./lib/project.mjs";
+import { loadChange, changeIdOf } from "./lib/change.mjs";
+import { refExists, changedFiles } from "./lib/git.mjs";
+import { trace, packet as tracePacket, defaultBase, findChangeFolder } from "./trace.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const MARKER = "<!-- flagship-gate -->";
+const USAGE = "usage: gate.mjs --base <ref> [--head <ref>] [--head-ref <branch>] [--out <file>] [--root <dir>] | --post <file> --pr <number>";
+
+function main(argv) {
+  const args = [...argv];
+  const postFile = takeOption(args, "--post");
+  if (postFile) {
+    const pr = takeOption(args, "--pr");
+    if (!pr || args.length > 0) return usage();
+    return post(postFile, pr);
+  }
+  const rootFlag = takeOption(args, "--root");
+  const baseFlag = takeOption(args, "--base");
+  const head = takeOption(args, "--head") ?? "HEAD";
+  const headRef = takeOption(args, "--head-ref");
+  const out = takeOption(args, "--out");
+  if (args.length > 0) return usage();
+  const root = projectRoot(rootFlag);
+  if (!root) return fail("no specs/project.md at --root, or here or above; run /flagship:init first, or pass --root");
+  const project = loadProject(root);
+  const base = baseFlag ?? defaultBase(root, project);
+  if (!base || !refExists(root, base)) return fail(`${base ?? "the base branch"}: no such commit; fetch it first (actions/checkout with fetch-depth: 0)`);
+  if (!refExists(root, head)) return fail(`${head}: no such commit`);
+
+  const result = gate(root, project, { base, head, headRef });
+  const text = render(result);
+  if (out) writeFileSync(out, text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+  console.log(text);
+  return result.checks.some((check) => check.status === "fail") ? 1 : 0;
+}
+
+/** Runs every check. Returns { checks, trace }. */
+export function gate(root, project, { base, head, headRef }) {
+  const checks = [];
+  const add = (name, status, detail, fix = null) => checks.push({ name, status, detail, fix });
+  const script = (name, args) => {
+    const run = spawnSync(process.execPath, [path.join(HERE, name), ...args], { cwd: root, encoding: "utf8" });
+    return { code: run.status, output: (run.stdout + run.stderr).trim() };
+  };
+
+  const self = script("spec-lint.mjs", ["--self-check", "--root", root]);
+  add("Repo self-check", self.code === 0 ? "pass" : "fail", self.output, "Fix `specs/project.md`, `specs/constitution.md` or `specs/state.md` as listed; an unowned file needs an Owners row.");
+
+  const { folder, slice } = locateChange(root, base, head, headRef);
+  const change = folder ? loadChange(folder) : null;
+  if (!change) {
+    add("Spec approved", "skip", "No change folder in this pull request: tier 0.");
+  } else {
+    const status = change.proposal?.status ?? "";
+    const approved = /^(Approved|Merged)\b/i.test(status);
+    add(
+      "Spec approved",
+      approved ? "pass" : "fail",
+      `${rel(root, folder)}/proposal.md: Status: ${status || "(none)"}`,
+      "The owner reads the spec and approves it (`/flagship:propose` or `/flagship:apply` asks), which sets `**Status:** Approved <date> by owner`. Any edit after approval sets it back to Draft.",
+    );
+    const lint = script("spec-lint.mjs", [folder, "--root", root]);
+    add("Spec lint", lint.code === 0 ? "pass" : "fail", lint.output, "Fix each finding in the change folder; the owner approves the spec again if its meaning changed.");
+    const copy = path.join(folder, "copy.md");
+    if (existsSync(copy)) {
+      const result = script("check-copy.mjs", [copy, "--root", root]);
+      add("Approved copy", result.code === 0 ? "pass" : "fail", result.output, "Use the approved words from `copy.md` exactly, or change `copy.md` and get the owner's yes for the new words.");
+    } else {
+      add("Approved copy", "skip", "No copy.md.");
+    }
+  }
+
+  const traced = trace(root, project, { base, head, folder, slice });
+  if (traced.usage) {
+    add("Trace", "fail", traced.usage);
+    return { checks, trace: null };
+  }
+  add(
+    "Trace",
+    traced.findings.length === 0 ? "pass" : "fail",
+    traced.findings.join("\n") || "Every changed file has an owner and a task; every requirement has a test.",
+    "A file no task lists: take it out, or add it to a task in `tasks.md` and get the owner's yes (the spec goes back to Draft until then). A requirement with no test: add the test the test plan names.",
+  );
+  return { checks, trace: traced };
+}
+
+/** The change folder and slice: from the diff, else from the branch name. */
+function locateChange(root, base, head, headRef) {
+  const ids = [...new Set(changedFiles(root, base, head).map((file) => changeIdOf(file.path)).filter(Boolean))];
+  const fromBranch = headRef?.match(/^flagship\/([a-z0-9][a-z0-9-]*)(?:\.([a-z0-9-]+))?$/);
+  const id = ids.length === 1 ? ids[0] : ids.length === 0 ? fromBranch?.[1] ?? null : null;
+  const slice = fromBranch && fromBranch[1] === id ? fromBranch[2] ?? null : null;
+  if (!id) return { folder: null, slice: null };
+  return { folder: findChangeFolder(root, id), slice };
+}
+
+export function render({ checks, trace: traced }) {
+  const icon = { pass: "✅ pass", fail: "❌ fail", skip: "– skipped" };
+  const failed = checks.filter((check) => check.status === "fail");
+  const out = [MARKER, "## Flagship gate", ""];
+  out.push(failed.length === 0 ? "Every check passed." : `${failed.length} check${failed.length === 1 ? "" : "s"} failed. Each says how to fix it below.`, "");
+  out.push("| Check | Result |", "|---|---|", ...checks.map((check) => `| ${check.name} | ${icon[check.status]} |`), "");
+  for (const check of failed) {
+    out.push(`<details open><summary><b>${check.name}</b>: what failed and how to fix it</summary>`, "", "```text", check.detail || "(no output)", "```", "");
+    if (check.fix) out.push(`**How to fix:** ${check.fix}`, "");
+    out.push("</details>", "");
+  }
+  if (traced) out.push(tracePacket(traced));
+  return out.join("\n").trimEnd() + "\n";
+}
+
+/** Creates or updates the one gate comment on the pull request. */
+function post(file, pr) {
+  const repo = process.env.GITHUB_REPOSITORY;
+  if (!repo) return fail("GITHUB_REPOSITORY is not set");
+  if (!/^\d+$/.test(pr)) return fail(`--pr ${pr}: not a pull request number`);
+  const body = readFileSync(file, "utf8");
+  const gh = (args) => execFileSync("gh", args, { encoding: "utf8", input: JSON.stringify({ body }) });
+  const comments = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues/${pr}/comments`]) || "[]").flat();
+  const mine = comments.find((comment) => typeof comment.body === "string" && comment.body.startsWith(MARKER));
+  if (mine) gh(["api", "--method", "PATCH", `repos/${repo}/issues/comments/${mine.id}`, "--input", "-"]);
+  else gh(["api", "--method", "POST", `repos/${repo}/issues/${pr}/comments`, "--input", "-"]);
+  console.log(`${mine ? "Updated" : "Posted"} the gate comment on #${pr}.`);
+  return 0;
+}
+
+function takeOption(args, name) {
+  const i = args.indexOf(name);
+  if (i === -1) return null;
+  const value = args[i + 1];
+  args.splice(i, 2);
+  return value;
+}
+
+function usage() {
+  console.error(USAGE);
+  return 2;
+}
+
+function fail(message) {
+  console.error(message);
+  return 2;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(process.argv.slice(2));
+}

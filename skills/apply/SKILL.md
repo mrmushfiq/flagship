@@ -65,8 +65,16 @@ missing or changed string goes back to the builder before review.
 
 ## 5. Check
 
-When the pull request is open, the full check is green and the copy check
-passes, launch in one go:
+Run `trace.mjs specs/changes/<id> --base origin/main` against the pull
+request branch: the review packet the CI gate posts. A file no task lists
+is scope creep, and the gate blocks it. Ask the owner: **take it out**
+(recommended: the builder removes it), or **add it to a task**, which
+changes the spec, so Status goes back to Draft and the owner approves
+again before review. A requirement with no test goes back to the builder.
+
+When the pull request is open, the full check is green, the copy check
+passes and the trace has no findings, launch in one go:
+Give each checker the packet: it reads the riskiest files first.
 - Tier 1: `code-reviewer`, told to read the diff against the recipe only.
   No QA.
 - Tier 2: `code-reviewer` and `qa-engineer`, plus `ux-designer` in
@@ -77,8 +85,8 @@ Set the step in `specs/state.md` to "review".
 
 ## 6. Report and ask
 
-One screen: the pull request link and CI (`gh pr checks <n>`), the copy
-check result, findings from each checker by severity (merged and
+One screen: the pull request link and CI (`gh pr checks <n>`, where
+"Flagship gate" must pass), the copy check result, the trace, findings from each checker by severity (merged and
 deduplicated), QA's acceptance map and gaps, and screenshot paths. Set
 the step to "your call on fixes". Then ask:
 - **Fix these findings** (multi-select which): the builder fixes them on

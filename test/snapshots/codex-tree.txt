@@ -11,6 +11,7 @@
 .agents/skills/flagship-constitution/SKILL.md
 .agents/skills/flagship-init/SKILL.md
 .agents/skills/flagship-init/templates/.github/PULL_REQUEST_TEMPLATE.md
+.agents/skills/flagship-init/templates/.github/workflows/flagship.yml
 .agents/skills/flagship-init/templates/AGENTS.md.tmpl
 .agents/skills/flagship-init/templates/CLAUDE.md.tmpl
 .agents/skills/flagship-init/templates/area-AGENTS.md.tmpl
@@ -33,10 +34,12 @@
 .flagship/scripts/build-copilot.mjs
 .flagship/scripts/check-copy.mjs
 .flagship/scripts/export.mjs
+.flagship/scripts/gate.mjs
 .flagship/scripts/guard.mjs
 .flagship/scripts/init.mjs
 .flagship/scripts/lib/change.mjs
 .flagship/scripts/lib/frontmatter.mjs
+.flagship/scripts/lib/git.mjs
 .flagship/scripts/lib/glob.mjs
 .flagship/scripts/lib/markdown.mjs
 .flagship/scripts/lib/models.mjs
@@ -44,3 +47,4 @@
 .flagship/scripts/models.mjs
 .flagship/scripts/owners.mjs
 .flagship/scripts/spec-lint.mjs
+.flagship/scripts/trace.mjs

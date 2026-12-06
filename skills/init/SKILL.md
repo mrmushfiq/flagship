@@ -82,7 +82,8 @@ Owners row) and run them again.
 
 ## 7. Report
 
-One short list of what was written, then three lines on how it works:
+One short list of what was written (including
+`.github/workflows/flagship.yml` and `.flagship/scripts/`, the CI gate), then three lines on how it works:
 `specs/state.md` says where things stand; `/flagship:propose <goal>`
 writes a spec and asks for your approval; `/flagship:apply <id>` builds
 it and asks which findings to fix. Offer to delete an old handoff doc

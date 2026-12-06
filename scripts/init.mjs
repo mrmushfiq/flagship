@@ -137,9 +137,10 @@ function detect(root) {
   add(testDirs.map((dir) => `${dir}/**`), "qa-engineer", "tests", "end-to-end tests");
   add([...(isDir("docs") ? ["docs/**"] : []), "*.md"], "planner", "docs", "docs");
   add(["specs/**"], "planner", "specs", "specs (written by init)");
-  // init itself writes .claude/settings.json, .github/copilot/settings.json and
-  // the PR template, so those folders get an owner even before they exist.
-  const hidden = [...new Set([...topLevelDirs(root).filter((dir) => dir.startsWith(".") && dir !== ".git"), ".claude", ".github"])].sort();
+  // init itself writes .claude/settings.json, .github/copilot/settings.json,
+  // the PR template, the CI workflow and .flagship/scripts/, so those
+  // folders get an owner even before they exist.
+  const hidden = [...new Set([...topLevelDirs(root).filter((dir) => dir.startsWith(".") && dir !== ".git"), ".claude", ".github", ".flagship"])].sort();
   add(hidden.map((dir) => `${dir}/**`), "backend-engineer", "infra", "tool configuration, repository settings and templates");
   add(["/*"], "backend-engineer", "infra", "top-level files: package manifests, lockfiles and config");
 
@@ -188,6 +189,7 @@ function detect(root) {
       capabilities: [],
       roleNotes: {},
       areaRules: [],
+      ci: true,
     },
   };
 }
@@ -437,12 +439,51 @@ function write(root, answers, { dryRun }) {
     );
   }
 
+  if (answers.ci !== false) {
+    writeNew(".github/workflows/flagship.yml", fill(".github/workflows/flagship.yml", {}));
+    copyScripts(root, actions, dryRun);
+  }
+
   mergeJson(root, ".claude/settings.json", claudeSettings(answers), actions, dryRun);
   mergeJson(root, ".github/copilot/settings.json", { extraKnownMarketplaces: MARKETPLACE, enabledPlugins: { "flagship@flagship": true } }, actions, dryRun);
 
   console.log(dryRun ? "Planned (dry run, nothing written):" : "Done:");
   for (const action of actions) console.log(`  ${action}`);
   return 0;
+}
+
+const COPY_NOTE = "// copied by flagship init for the CI gate; do not edit. Rerun /flagship:init to update.";
+
+/** Copies the plugin's scripts to .flagship/scripts/, which the CI gate runs. */
+function copyScripts(root, actions, dryRun) {
+  const walk = (dir) =>
+    readdirSync(dir).flatMap((name) => {
+      const full = path.join(dir, name);
+      return statSync(full).isDirectory() ? walk(full) : name.endsWith(".mjs") ? [full] : [];
+    });
+  let changed = 0;
+  let kept = 0;
+  for (const full of walk(HERE)) {
+    const relative = path.relative(HERE, full).split(path.sep).join("/");
+    const target = path.join(root, ".flagship", "scripts", relative);
+    const source = readFileSync(full, "utf8");
+    const text = source.startsWith("#!") ? source.replace(/^(#!.*\n)/, `$1${COPY_NOTE}\n`) : `${COPY_NOTE}\n${source}`;
+    if (existsSync(target)) {
+      const current = readFileSync(target, "utf8");
+      if (current === text) continue;
+      if (!current.includes("flagship")) {
+        kept++;
+        continue;
+      }
+    }
+    changed++;
+    if (!dryRun) {
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, text);
+    }
+  }
+  actions.push(changed === 0 ? "same   .flagship/scripts/" : `copy   .flagship/scripts/ (${changed} files, for the CI gate)`);
+  if (kept > 0) actions.push(`keep   ${kept} files in .flagship/scripts/ that Flagship didn't write`);
 }
 
 function validate(answers) {

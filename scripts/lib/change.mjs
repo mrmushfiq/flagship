@@ -16,7 +16,8 @@ export function loadChange(folder) {
   const copyText = read("copy.md");
   return {
     folder,
-    id: path.basename(folder),
+    id: path.basename(folder).replace(/^\d{4}-\d{2}-\d{2}-/, ""),
+    title: proposalText?.match(/^# (.+)$/m)?.[1].trim() ?? null,
     proposal: proposalText === null ? null : parseProposal(proposalText),
     specs: listSpecFiles(folder).map((file) => parseSpec(file, readFileSync(file, "utf8"))),
     tasks: tasksText === null ? null : parseTasks(tasksText),
@@ -24,6 +25,13 @@ export function loadChange(folder) {
     copy: copyText === null ? null : parseCopy(copyText),
     markdownFiles: listMarkdown(folder),
   };
+}
+
+/** The change id a repo path belongs to, open or archived, or null. */
+export function changeIdOf(file) {
+  const match = file.match(/^specs\/changes\/(?:archive\/\d{4}-\d{2}-\d{2}-)?([^/]+)\/(.+)$/);
+  if (!match || match[1] === "archive" || match[1].startsWith(".")) return null;
+  return match[1];
 }
 
 export function parseProposal(text) {
@@ -106,15 +114,16 @@ export function parseTasks(text) {
       current = null;
       return;
     }
-    const task = line.match(/^- \[[ xX]\] (T\d+)\s+(.*)$/);
+    const task = line.match(/^- \[([ xX])\] (T\d+)\s+(.*)$/);
     if (task) {
-      const rest = task[2];
+      const rest = task[3];
       const role = rest.match(/\[([a-z][a-z-]+)\]/)?.[1] ?? null;
       const refs = [...rest.matchAll(/\(([^)]*)\)/g)]
         .flatMap((match) => [...match[1].matchAll(/\bR(\d+)\b/g)].map((ref) => Number(ref[1])));
       current = {
-        id: task[1],
-        number: Number(task[1].slice(1)),
+        id: task[2],
+        number: Number(task[2].slice(1)),
+        done: task[1] !== " ",
         role,
         parallel: /\[P\]/.test(rest),
         refs,
@@ -149,8 +158,20 @@ function parseDesign(text) {
     : null;
   const plan = section(text, "Test plan");
   const exceptions = section(text, "Ownership exceptions");
+  const planRows = plan ? table(plan.lines, plan.firstLine)?.rows ?? [] : [];
   return {
     constitution,
+    // "R1 / <scenario>" | `<test file>` | <test name> | <kind>
+    testPlan: planRows
+      .map((row) => ({
+        requirement: Number((row.cells[0] ?? "").match(/^R(\d+)\b/)?.[1] ?? NaN),
+        scenario: (row.cells[0] ?? "").replace(/^R\d+\s*\/\s*/, "").trim(),
+        file: unquote(row.cells[1] ?? ""),
+        name: row.cells[2] ?? "",
+        kind: row.cells[3] ?? "",
+        line: row.line,
+      }))
+      .filter((row) => row.file || !Number.isNaN(row.requirement)),
     // The first column of the test plan: "R1 / <scenario name>".
     testPlanText: plan ? (table(plan.lines, plan.firstLine)?.rows ?? []).map((row) => row.cells[0] ?? "").join("\n") : null,
     testPlanLine: plan?.startLine ?? null,

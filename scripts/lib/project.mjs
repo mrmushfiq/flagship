@@ -58,7 +58,7 @@ export function loadProject(root) {
   const file = path.join(root, "specs", "project.md");
   const problems = [];
   if (!existsSync(file)) {
-    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], problems: [`${rel(root, file)}: missing`] };
+    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], branches: parseBranches(""), problems: [`${rel(root, file)}: missing`] };
   }
   const text = readFileSync(file, "utf8");
   const where = (line) => `${rel(root, file)}:${line}`;
@@ -103,7 +103,22 @@ export function loadProject(root) {
     models.push({ role, claudeModel, claudeEffort, copilotModel, codexModel, codexEffort, line: row.line });
   }
 
-  return { owners, highImpact, ownerOnly, copySources, models, problems, file };
+  return { owners, highImpact, ownerOnly, copySources, models, branches: parseBranches(text), problems, file };
+}
+
+/**
+ * The "## Branches" section: where pull requests go and which branches
+ * agents never push to. Without it: main, and main and master protected.
+ *   - Pull requests go to: `dev`
+ *   - Protected: `main`, `dev`
+ */
+export function parseBranches(text) {
+  const found = section(text, "Branches");
+  const items = found ? bullets(found.lines, found.firstLine) : [];
+  const value = (label) => items.find((item) => item.text.toLowerCase().startsWith(label))?.text.split(":").slice(1).join(":") ?? null;
+  const base = value("pull requests go to") ? patternsIn(value("pull requests go to"))[0] ?? "main" : "main";
+  const listed = value("protected") ? patternsIn(value("protected")) : [];
+  return { base, protected: [...new Set(["main", "master", base, ...listed])] };
 }
 
 /**

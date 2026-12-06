@@ -84,3 +84,28 @@ export const SAMPLE_OWNERS = [
   ["`docs/**`, `*.md`", "planner", "docs"],
   ["`specs/**`", "planner", "specs"],
 ];
+
+const GIT_ENV = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+
+/** Runs git in a repo; throws on failure. */
+export function git(root, args) {
+  const result = spawnSync("git", args, { cwd: root, encoding: "utf8", env: { ...process.env, ...GIT_ENV } });
+  if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+  return result.stdout;
+}
+
+/** A fixture copied into a new git repo with one commit on main. */
+export function gitFixture(name) {
+  const root = copyFixture(name);
+  git(root, ["init", "-q", "-b", "main"]);
+  git(root, ["add", "-A"]);
+  git(root, ["commit", "-qm", "init"]);
+  return root;
+}
+
+/** Writes files and commits them. */
+export function commit(root, files, message = "change") {
+  writeFiles(root, files);
+  git(root, ["add", "-A"]);
+  git(root, ["commit", "-qm", message]);
+}

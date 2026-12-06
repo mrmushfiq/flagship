@@ -1,0 +1,141 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, mkdirSync, chmodSync, renameSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { run, gitFixture, git, commit, PLUGIN } from "./helpers.mjs";
+
+const CHANGE = "specs/changes/add-export-csv";
+
+/** A branch that builds add-export-csv as its tasks say. */
+function builtBranch(extra = {}) {
+  const root = gitFixture("spec-repo");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  commit(root, {
+    "src/server/export/csv.test.ts": "test('exports one row per task')\n",
+    "src/server/export/csv.ts": "export const csv = 1;\n",
+    "src/components/ExportButton.test.tsx": "test('button')\n",
+    "src/components/ExportButton.tsx": "export const label = 'Export as CSV';\n",
+    "e2e/export.spec.ts": "test('pressing Export downloads tasks.csv')\n",
+    ...extra,
+  });
+  return root;
+}
+
+test("trace: a branch that does what its tasks say has no findings", () => {
+  const root = builtBranch();
+  const result = run("trace.mjs", [path.join(root, CHANGE), "--base", "main"], { cwd: root });
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /#### Findings\n\nNone\./);
+  assert.match(result.stdout, /\| R1\. CSV export \| User with two tasks exports \| `src\/server\/export\/csv\.test\.ts`: exports one row per task \| changed \|/);
+});
+
+test("trace: a file no task lists is scope creep, and a missing test is a finding", () => {
+  const root = gitFixture("spec-repo");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  commit(root, { "src/server/export/csv.ts": "x\n", "src/components/Other.tsx": "y\n" });
+  const result = run("trace.mjs", [path.join(root, CHANGE), "--base", "main"], { cwd: root });
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /src\/components\/Other\.tsx: no task in tasks\.md lists it \(scope creep\)/);
+  assert.match(result.stdout, /R2: the test plan names e2e\/export\.spec\.ts, which is not in the pull request or the repo/);
+});
+
+test("trace: finds an archived change folder from the diff, and lists high-impact files first", () => {
+  const root = gitFixture("spec-repo");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  writeFileSync(path.join(root, CHANGE, "tasks.md"), readFileSync(path.join(root, CHANGE, "tasks.md"), "utf8").replace("`src/server/export/csv.ts`", "`src/server/export/csv.ts`, `db/schema.ts`"));
+  mkdirSync(path.join(root, "specs/changes/archive"), { recursive: true });
+  renameSync(path.join(root, CHANGE), path.join(root, "specs/changes/archive/2026-12-06-add-export-csv"));
+  commit(root, { "src/server/export/csv.ts": "x\nx\nx\n", "db/schema.ts": "y\n" });
+  const result = run("trace.mjs", ["--base", "main", "--json"], { cwd: root });
+  const packet = JSON.parse(result.stdout);
+  assert.equal(packet.change.id, "add-export-csv");
+  assert.equal(packet.change.folder, "specs/changes/archive/2026-12-06-add-export-csv");
+  assert.equal(packet.files[0].path, "db/schema.ts");
+  assert.deepEqual(packet.files[0].areas, ["Data model"]);
+  assert.ok(!packet.findings.some((finding) => finding.includes("specs/changes")), "the spec's own files are not scope creep");
+});
+
+test("trace: a pull request with no change folder is tier 0 and can't touch a high-impact path", () => {
+  const root = gitFixture("spec-repo");
+  git(root, ["switch", "-qc", "fix-typo"]);
+  commit(root, { "db/schema.ts": "y\n", "docs/readme.md": "typo\n" });
+  const result = run("trace.mjs", ["--base", "main"], { cwd: root });
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /no change folder \(tier 0\)/);
+  assert.match(result.stdout, /db\/schema\.ts: high-impact \(Data model\), but the pull request has no change folder/);
+});
+
+test("trace: an unknown base is a usage error", () => {
+  const root = gitFixture("spec-repo");
+  assert.equal(run("trace.mjs", ["--base", "nope"], { cwd: root }).code, 2);
+});
+
+test("gate: an approved, complete change passes every check", () => {
+  const root = builtBranch();
+  const out = path.join(root, "..", `${path.basename(root)}-gate.md`);
+  const result = run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv", "--out", out], { cwd: root });
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  const text = readFileSync(out, "utf8");
+  assert.ok(text.startsWith("<!-- flagship-gate -->"));
+  assert.match(text, /\| Spec approved \| ✅ pass \|/);
+  assert.match(text, /\| Approved copy \| ✅ pass \|/);
+  assert.match(text, /\| Trace \| ✅ pass \|/);
+});
+
+test("gate: a spec that isn't approved fails, and says how to fix it", () => {
+  const root = gitFixture("spec-repo");
+  const proposal = path.join(root, CHANGE, "proposal.md");
+  writeFileSync(proposal, readFileSync(proposal, "utf8").replace("**Status:** Approved 2026-12-04 by owner", "**Status:** Draft"));
+  commit(root, {}, "draft");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  commit(root, { "src/server/export/csv.ts": "x\n" });
+  const result = run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv"], { cwd: root });
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /\| Spec approved \| ❌ fail \|/);
+  assert.match(result.stdout, /Status: Draft/);
+  assert.match(result.stdout, /\*\*How to fix:\*\* The owner reads the spec and approves it/);
+});
+
+test("gate --post creates the comment once, then updates it", () => {
+  const bin = mkdtempSync(path.join(tmpdir(), "flagship-gh-"));
+  const log = path.join(bin, "log.txt");
+  const state = path.join(bin, "posted");
+  writeFileSync(
+    path.join(bin, "gh"),
+    `#!/usr/bin/env node
+const fs = require("fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
+if (args.includes("--paginate")) {
+  const posted = fs.existsSync(${JSON.stringify(state)});
+  process.stdout.write(JSON.stringify([posted ? [{ id: 7, body: "<!-- flagship-gate -->\\nold" }] : [{ id: 1, body: "hello" }]]));
+} else {
+  fs.writeFileSync(${JSON.stringify(state)}, "1");
+  process.stdout.write("{}");
+}
+`,
+  );
+  chmodSync(path.join(bin, "gh"), 0o755);
+  const packet = path.join(bin, "packet.md");
+  writeFileSync(packet, "<!-- flagship-gate -->\n## Flagship gate\n");
+  const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: "acme/app" };
+  const first = run("gate.mjs", ["--post", packet, "--pr", "42"], { env });
+  assert.equal(first.code, 0, first.stderr);
+  assert.match(first.stdout, /Posted/);
+  const second = run("gate.mjs", ["--post", packet, "--pr", "42"], { env });
+  assert.match(second.stdout, /Updated/);
+  const calls = readFileSync(log, "utf8");
+  assert.match(calls, /--method POST repos\/acme\/app\/issues\/42\/comments/);
+  assert.match(calls, /--method PATCH repos\/acme\/app\/issues\/comments\/7/);
+  assert.equal(run("gate.mjs", ["--post", packet, "--pr", "42; rm -rf /"], { env }).code, 2);
+});
+
+test("the CI workflow passes branch names through the environment, not into the script", () => {
+  const workflow = readFileSync(path.join(PLUGIN, "skills/init/templates/.github/workflows/flagship.yml"), "utf8");
+  for (const line of workflow.split("\n").filter((line) => /^\s+run:/.test(line))) {
+    assert.doesNotMatch(line, /\$\{\{/, `run line uses an expression directly: ${line.trim()}`);
+  }
+  assert.match(workflow, /name: Flagship gate/);
+  assert.match(workflow, /fetch-depth: 0/);
+});

@@ -19,6 +19,9 @@ You do not edit files.
    Check the diff against `main` yourself; don't trust the summary.
 3. The change folder in the branch: spec delta, design, tasks, copy. The
    spec is what the code must do.
+4. The review packet, if the brief gives it (or run `trace.mjs`): files
+   riskiest first, the task that covers each, and the test for each
+   requirement. Read the high-impact files line by line first.
 
 Use the shell only to read and to run checks: `git`, `gh pr view`,
 `gh pr diff`, `gh pr checks`, `rg`, and the check commands in
