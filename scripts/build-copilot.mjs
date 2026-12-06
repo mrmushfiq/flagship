@@ -157,7 +157,7 @@ the role agents write specs, build and check.
   If \`.github/agents/<role>.agent.md\` exists, launch \`<role>\` instead: it
   is the same agent with the repo's model. Give each the exact files to read.
 - There are no worktrees here. Run builders one at a time in the main
-  checkout on the change's branch, and switch back to \`main\` after each.
+  checkout on the change's branch, and switch back to the branch you started on after each.
 - Owner gates are the same as everywhere: approving a spec covers
   branching, building, the pull request and its review. Fixes, merging,
   changed copy, production migrations, infrastructure applies, spend and

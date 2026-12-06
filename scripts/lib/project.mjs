@@ -204,7 +204,11 @@ export function regulatedProblems(project) {
   }
   for (const rule of RULE_FILES) {
     const result = resolveOwner(rule.sample, project.owners);
-    if (!result || result.collision) continue;
+    if (!result) {
+      problems.push(`specs/project.md: ${rule.pattern} holds rules, but no Owners row covers it; add a row for it with reviewers, so nobody loosens a rule in their own pull request`);
+      continue;
+    }
+    if (result.collision) continue;
     const row = project.owners.find((candidate) => candidate.line === result.line);
     if (!row || row.reviewers.length === 0) {
       problems.push(`specs/project.md:${result.line}: ${rule.pattern} holds rules, but its Owners row (\`${result.pattern}\`) has no reviewers; give it its own row with reviewers, so nobody loosens a rule in their own pull request`);

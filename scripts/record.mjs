@@ -32,7 +32,7 @@ import { git, refExists, isAncestor } from "./lib/git.mjs";
 
 export const EVENTS = ["approved", "built", "check", "review", "finding", "fixed", "waived", "note"];
 const USAGE =
-  'usage: record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] | <change-folder> --check [--base <ref>] [--head <ref>] [--root <dir>]';
+  'usage: record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>] | <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]';
 const HEADER = [
   "# Audit record",
   "",
@@ -103,6 +103,7 @@ function me(root) {
 }
 
 function rowProblem(row) {
+  if (["approved", "waived"].includes(row.event) && /^(unknown|me)?$/i.test(row.who.trim())) return `${row.event === "approved" ? "an approval" : "a waiver"} names a person: --who @login (sign in with gh auth login, or set git config user.name)`;
   if (row.event === "approved" && isAgent(row.who)) return "an approval is a person's: --who must be @login, not an agent";
   if (row.event === "waived" && isAgent(row.who)) return "a waiver is a person's: --who must be @login, not an agent";
   if (row.event === "waived" && !/^F\d+\s*:\s*\S/.test(row.detail)) return 'a waiver names the finding and a reason: --detail "F2: <reason>"';
@@ -144,9 +145,22 @@ export function checkRecord(root, folder, { base = null, head = "HEAD", slice = 
     }
     const text = readFileSync(file, "utf8");
     if (base) {
-      const before = baseText(root, base, change.id, name);
+      // Every version, from the base through each commit of the pull
+      // request to now, must start with the one before it.
+      let before = baseText(root, base, change.id, name);
+      let since = base;
+      const commits = revList(root, base, head);
+      for (const commit of commits) {
+        const at = baseText(root, commit, change.id, name);
+        if (at === null) continue;
+        if (before !== null && !at.startsWith(before.trimEnd())) {
+          problems.push(`${where}: rows were changed or removed in commit ${commit.slice(0, 7)} (since ${since}); the record is append-only (add a row that corrects it instead)`);
+        }
+        before = at;
+        since = commit.slice(0, 7);
+      }
       if (before !== null && !text.startsWith(before.trimEnd())) {
-        problems.push(`${where}: rows were changed or removed since ${base}; the record is append-only (add a row that corrects it instead)`);
+        problems.push(`${where}: rows were changed or removed since ${since}; the record is append-only (add a row that corrects it instead)`);
       }
     }
     for (const row of readRecord(text)) {
@@ -161,7 +175,7 @@ export function checkRecord(root, folder, { base = null, head = "HEAD", slice = 
 
   const tasks = (change.tasks?.tasks ?? []).filter((task) => !slice || task.slice === slice);
   for (const role of new Set(tasks.filter((task) => BUILDERS.includes(task.role)).map((task) => task.role))) {
-    if (!rows.some((row) => row.event === "built" && row.who.startsWith(`agent:${role}`))) problems.push(`${main}: no "built" row for ${role}, which has tasks${slice ? ` in slice ${slice}` : ""} (who built it, on which model)`);
+    if (!rows.some((row) => row.event === "built" && row.who.startsWith(`agent:${role}`))) problems.push(`${slice ? `${rel(root, folder)}/${recordName(slice)}` : main}: no "built" row for ${role}, which has tasks${slice ? ` in slice ${slice}` : ""} (who built it, on which model)`);
   }
   for (const row of rows.filter((item) => item.event === "finding")) {
     const id = row.detail.match(/^F\d+/)?.[0];
@@ -175,6 +189,15 @@ export function checkRecord(root, folder, { base = null, head = "HEAD", slice = 
     else if (!isAncestor(root, row.commit, head)) problems.push(`${row.where}:${row.line}: commit ${row.commit} isn't part of this pull request's history`);
   }
   return problems;
+}
+
+/** Commits in base..head that touch the change folders, oldest first. */
+function revList(root, base, head) {
+  try {
+    return git(root, ["rev-list", "--reverse", `${base}..${head}`, "--", "specs/changes"]).split("\n").filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 /** A record file as it was on the base branch, open or archived, or null. */

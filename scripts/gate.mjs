@@ -9,12 +9,12 @@
 //       posted before (needs gh and GH_TOKEN; GITHUB_REPOSITORY names the repo).
 //
 // Checks, in order: the repo self-check; CODEOWNERS matches the Reviewers
-// in specs/project.md; the change's spec is approved;
-// spec-lint on the change folder; check-copy when it has copy.md; and the
-// trace (every changed file has an owner and a task, every requirement a
-// test); the sensitive-data scan of the added lines; and the audit record
-// (required in the regulated profile). A pull request with no change folder is tier 0: only the
-// self-check and the trace run.
+// in specs/project.md; the sensitive-data scan of the added lines; the
+// change's spec is approved; spec-lint on the change folder; the audit
+// record (required in the regulated profile, or when the change has one);
+// check-copy when it has copy.md; and the trace (every changed file has an
+// owner and a task, every requirement a test). A pull request with no
+// change folder is tier 0: the spec, record and copy checks are skipped.
 // Exit 0: every check passed. 1: a check failed. 2: usage error.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,7 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { projectRoot, loadProject, rel } from "./lib/project.mjs";
 import { loadChange, changeIdOf } from "./lib/change.mjs";
-import { refExists, changedFiles } from "./lib/git.mjs";
+import { git, refExists, changedFiles } from "./lib/git.mjs";
 import { trace, packet as tracePacket, defaultBase, findChangeFolder } from "./trace.mjs";
 import { scan, report as scanReport } from "./scan.mjs";
 import { checkRecord, recordName } from "./record.mjs";
@@ -86,8 +86,28 @@ export function gate(root, project, { base, head, headRef }) {
     scanned.notes.map((item) => `${item.file}:${item.line}: ${{ log: "a log line names a patient field", patient: `possible patient data (${item.rule})`, exposure: `${item.rule}${item.type ? ` (${item.type})` : ""}`, tracker: "a third-party script on a page (PB-04 for public apps)" }[item.kind]}: \`${item.sample.replace(/`/g, "'")}\``),
   );
 
-  const { folder, slice } = locateChange(root, base, head, headRef);
+  // The pull request that sets Flagship up has nothing to trace against yet.
+  if (!fileAt(root, base, "specs/project.md")) {
+    add("Spec approved", "skip", `${base} has no specs/project.md: this pull request sets Flagship up. The spec, audit record, copy and trace checks start with the next pull request.`);
+    add("Trace", "skip", "Setup pull request.");
+    return { checks, trace: null };
+  }
+
+  // A promotion (dev into main) or a back-merge (main into dev) comes from
+  // a protected branch: each change in it passed the gate on its way there.
+  if (headRef && project.branches.protected.includes(headRef)) {
+    add("Spec approved", "skip", `Promotion pull request from ${headRef}: each change in it passed the gate on its way into ${headRef}.`);
+    add("Trace", "skip", "Promotion pull request.");
+    return { checks, trace: null };
+  }
+
+  const { folder, slice, many } = locateChange(root, base, head, headRef);
   const change = folder ? loadChange(folder) : null;
+  if (many) {
+    add("Spec approved", "fail", `This pull request changes ${many.length} change folders: ${many.join(", ")}.`, "One pull request carries one change. Move the other change's files to its own branch and pull request.");
+    add("Trace", "skip", "More than one change folder.");
+    return { checks, trace: null };
+  }
   if (!change) {
     add("Spec approved", "skip", "No change folder in this pull request: tier 0.");
   } else {
@@ -137,10 +157,20 @@ export function gate(root, project, { base, head, headRef }) {
 }
 
 /** The change folder and slice: from the diff, else from the branch name. */
+function fileAt(root, ref, file) {
+  try {
+    git(root, ["cat-file", "-e", `${ref}:${file}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function locateChange(root, base, head, headRef) {
   const ids = [...new Set(changedFiles(root, base, head).map((file) => changeIdOf(file.path)).filter(Boolean))];
   const fromBranch = headRef?.match(/^flagship\/([a-z0-9][a-z0-9-]*)(?:\.([a-z0-9-]+))?$/);
-  const id = ids.length === 1 ? ids[0] : ids.length === 0 ? fromBranch?.[1] ?? null : null;
+  if (ids.length > 1) return { folder: null, slice: null, many: ids };
+  const id = ids.length === 1 ? ids[0] : fromBranch?.[1] ?? null;
   const slice = fromBranch && fromBranch[1] === id ? fromBranch[2] ?? null : null;
   if (!id) return { folder: null, slice: null };
   return { folder: findChangeFolder(root, id), slice };
@@ -169,11 +199,17 @@ function post(file, pr) {
   if (!repo) return fail("GITHUB_REPOSITORY is not set");
   if (!/^\d+$/.test(pr)) return fail(`--pr ${pr}: not a pull request number`);
   const body = readFileSync(file, "utf8");
-  const gh = (args) => execFileSync("gh", args, { encoding: "utf8", input: JSON.stringify({ body }) });
-  const comments = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues/${pr}/comments`]) || "[]").flat();
-  const mine = comments.find((comment) => typeof comment.body === "string" && comment.body.startsWith(MARKER));
-  if (mine) gh(["api", "--method", "PATCH", `repos/${repo}/issues/comments/${mine.id}`, "--input", "-"]);
-  else gh(["api", "--method", "POST", `repos/${repo}/issues/${pr}/comments`, "--input", "-"]);
+  const gh = (args) => execFileSync("gh", args, { encoding: "utf8", input: JSON.stringify({ body }), stdio: ["pipe", "pipe", "pipe"] });
+  let mine;
+  try {
+    const comments = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues/${pr}/comments`]) || "[]").flat();
+    mine = comments.find((comment) => typeof comment.body === "string" && comment.body.startsWith(MARKER));
+    if (mine) gh(["api", "--method", "PATCH", `repos/${repo}/issues/comments/${mine.id}`, "--input", "-"]);
+    else gh(["api", "--method", "POST", `repos/${repo}/issues/${pr}/comments`, "--input", "-"]);
+  } catch (error) {
+    const reason = String(error.stderr || error.message).trim().split("\n")[0];
+    return fail(`couldn't post the gate comment on #${pr}: ${reason}. The workflow needs "pull-requests: write" and GH_TOKEN; the gate's result itself is in the job summary.`);
+  }
   console.log(`${mine ? "Updated" : "Posted"} the gate comment on #${pr}.`);
   return 0;
 }

@@ -523,8 +523,8 @@ function protectedList(answers) {
  */
 function ownerRows(answers, profile) {
   let rows = answers.owners.map((row) => ({ ...row, reviewers: row.reviewers ?? [] }));
-  if (profile !== "regulated") return rows;
   const ruleReviewers = answers.ruleReviewers ?? [];
+  if (profile !== "regulated" && ruleReviewers.length === 0) return rows;
   for (const rule of RULE_FILES) {
     const shared = rows.find((row) => row.patterns.includes(rule.pattern));
     if (shared && shared.patterns.length === 1 && shared.reviewers.length > 0) continue;
@@ -568,6 +568,14 @@ function copyScripts(root, actions, dryRun) {
   }
   actions.push(changed === 0 ? "same   .flagship/scripts/" : `copy   .flagship/scripts/ (${changed} files, for the CI gate)`);
   if (kept > 0) actions.push(`keep   ${kept} files in .flagship/scripts/ that Flagship didn't write`);
+  // The constitution packs, so packs.mjs works from .flagship/scripts/ too.
+  const packs = packsDir();
+  if (packs && !dryRun) {
+    for (const name of readdirSync(packs).filter((file) => file.endsWith(".md"))) {
+      mkdirSync(path.join(root, ".flagship", "packs"), { recursive: true });
+      writeFileSync(path.join(root, ".flagship", "packs", name), readFileSync(path.join(packs, name), "utf8"));
+    }
+  }
 }
 
 function validate(answers) {

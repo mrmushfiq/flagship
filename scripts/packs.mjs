@@ -23,6 +23,7 @@ const USAGE = "usage: packs.mjs --list | <pack> [--add] [--root <dir>]";
 export function packsDir(root = null) {
   const candidates = [
     path.join(HERE, "..", "skills", "init", "templates", "packs"),
+    path.join(HERE, "..", "packs"), // .flagship/packs, copied by init
     ...(root ? [path.join(root, ".claude", "skills", "flagship-init", "templates", "packs"), path.join(root, ".agents", "skills", "flagship-init", "templates", "packs")] : []),
   ];
   return candidates.find((dir) => existsSync(dir)) ?? null;

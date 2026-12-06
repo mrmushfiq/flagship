@@ -43,7 +43,9 @@ test("codeowners: for every file, GitHub's last matching line is the row Flagshi
     assert.deepEqual(last.reviewers, area ? area.reviewers : row.reviewers, file);
   }
   assert.match(text, /^\/src\/server\/auth\/\*\* @acme\/security$/m);
-  assert.ok(text.indexOf("@acme/security") > text.lastIndexOf("@acme/backend"), "area lines come last");
+  const rules = text.indexOf("# Rule files");
+  assert.ok(text.indexOf("@acme/security") > text.lastIndexOf("@acme/backend", rules === -1 ? undefined : rules), "area lines come after owner lines");
+  if (rules !== -1) assert.ok(rules > text.indexOf("@acme/security"), "rule-file lines come last");
 });
 
 test("codeowners --check passes when in step, fails when stale, and skips a hand-written file", () => {

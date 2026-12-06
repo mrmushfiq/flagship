@@ -277,7 +277,7 @@ function checkThreatModel(root, change, project, proposal, designFile, at) {
   for (const name of lists) {
     const items = checklistItems(root, name);
     if (items === null) {
-      at(designFile, model.line, `specs/security/${name}.md is missing; restore it from Flagship's templates (init writes it in the regulated profile)`);
+      at(designFile, model.line, `specs/security/${name}.md is missing; restore it from Flagship's templates (init writes them in the regulated profile, or when deployment types are set)`);
       continue;
     }
     for (const id of items) {

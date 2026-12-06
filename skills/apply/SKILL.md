@@ -183,7 +183,7 @@ approval of the spec covered building every slice.
 When the owner says it merged (or `/flagship:next` finds it merged):
 `git switch <target> && git pull` (only with a clean tree), then remove this change's worktrees and
 local branches (`git worktree list`, `git worktree remove`,
-`git branch -d`). Check that `specs/state.md` on `main` lists the change
+`git branch -d`). Check that `specs/state.md` on `<target>` lists the change
 under Recently merged; fix it if the closing task missed it. For tiers 2
 and 3, run `doc-sync` and report what it finds. Then:
 - if this was a tier-2 change of a kind that could repeat, offer

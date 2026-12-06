@@ -29,6 +29,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { parseBranches } from "./lib/project.mjs";
 import { loadSensitive, sensitiveConfig, scanText, isAllowed, isDataFile, blockMessage } from "./lib/scan.mjs";
 
 const ALWAYS_PROTECTED = ["main", "master"];
@@ -236,13 +237,9 @@ function findRoot(start) {
 
 /** The base and protected branches from "## Branches" in specs/project.md. */
 function branchesOf(root) {
-  const lines = sectionLines(root, "Branches");
-  const value = (label) => {
-    const line = lines.find((item) => new RegExp(`^\\s*[-*] ${label}:`, "i").test(item));
-    return line ? [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]) : [];
-  };
-  const base = value("Pull requests go to")[0] ?? "main";
-  return { base, protected: new Set([...ALWAYS_PROTECTED, base, ...value("Protected")]) };
+  // The same reading of "## Branches" as every other script.
+  const { base, protected: listed } = parseBranches(readFileSync(path.join(root, "specs", "project.md"), "utf8"));
+  return { base, protected: new Set(listed) };
 }
 
 function sectionLines(root, title) {

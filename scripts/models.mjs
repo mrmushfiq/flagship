@@ -5,7 +5,8 @@
 //
 // Prints JSON. For Claude Code, `launch` is what to pass when launching the
 // agent (null means pass nothing; the agent file's value applies).
-// Exit 0: resolved. 1: an unknown model id or alias. 2: usage error.
+// Exit 0: resolved. 1: an unknown model id or alias, a model outside
+// Approved models, or a bad Models row. 2: usage error.
 
 import path from "node:path";
 import { existsSync } from "node:fs";

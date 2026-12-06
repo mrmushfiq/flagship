@@ -18,7 +18,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { projectRoot, loadProject, rel } from "./lib/project.mjs";
-import { loadChange, parseTasks, sliceBranch } from "./lib/change.mjs";
+import { loadChange, parseTasks, sliceBranch, changeIdOf } from "./lib/change.mjs";
 import { git, refExists } from "./lib/git.mjs";
 
 const USAGE = "usage: slices.mjs <change-folder> [--assignee @name] [--json] [--root <dir>]";
@@ -51,7 +51,7 @@ export function status(root, project, change) {
   const into = integration ? `flagship/${change.id}` : target;
   const remote = (branch) => (refExists(root, `origin/${branch}`) ? `origin/${branch}` : refExists(root, branch) ? branch : null);
   const intoRef = remote(into);
-  const doneOn = intoRef ? doneTasks(root, intoRef, rel(root, change.folder)) : new Set();
+  const doneOn = intoRef ? doneTasks(root, intoRef, rel(root, change.folder), change.id) : new Set();
 
   const merged = new Map();
   const rows = slices.map((slice) => {
@@ -89,12 +89,23 @@ export function status(root, project, change) {
   };
 }
 
-/** Task ids ticked in tasks.md on another branch. */
-function doneTasks(root, ref, folder) {
+/**
+ * Task ids ticked in tasks.md on another branch: at the open folder, or in
+ * the archive once the closing slice has moved it there.
+ */
+function doneTasks(root, ref, folder, id) {
+  const ticked = (file) => new Set(parseTasks(git(root, ["show", `${ref}:${file}`])).tasks.filter((task) => task.done).map((task) => task.id));
   try {
-    return new Set(parseTasks(git(root, ["show", `${ref}:${folder}/tasks.md`])).tasks.filter((task) => task.done).map((task) => task.id));
+    return ticked(`${folder}/tasks.md`);
   } catch {
-    return new Set();
+    try {
+      const archived = git(root, ["ls-tree", "-r", "--name-only", ref, "specs/changes/archive"])
+        .split("\n")
+        .find((file) => file.endsWith("/tasks.md") && changeIdOf(file) === id);
+      return archived ? ticked(archived) : new Set();
+    } catch {
+      return new Set();
+    }
   }
 }
 

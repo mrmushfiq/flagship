@@ -93,3 +93,28 @@ test("record: a slice writes its own file, so two slices never conflict", () => 
   assert.equal(all.code, 1);
   assert.match(all.stdout, /record-frontend\.md: missing/);
 });
+
+test("record --check: a row rewritten in an earlier commit of the pull request is caught", () => {
+  const root = gitFixture("spec-repo");
+  git(root, ["checkout", "-qb", "flagship/add-export-csv"]);
+  const dir = path.join(root, CHANGE);
+  rec(dir, "--event", "approved", "--detail", "spec, tier 2", "--who", "@owner");
+  rec(dir, "--event", "finding", "--detail", "F1 [blocking] code-reviewer: CSV header missing", "--who", "agent:code-reviewer");
+  git(root, ["add", "-A"]);
+  git(root, ["commit", "-qm", "record"]);
+  // Someone edits the finding away, then appends to hide it.
+  const file = path.join(dir, "record.md");
+  writeFileSync(file, readFileSync(file, "utf8").replace("F1 [blocking] code-reviewer: CSV header missing", "F1 [nit] code-reviewer: fine"));
+  git(root, ["add", "-A"]);
+  git(root, ["commit", "-qm", "tidy"]);
+  const result = rec(dir, "--check", "--base", "main");
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /rows were changed or removed in commit [0-9a-f]{7}/);
+});
+
+test("record: an approval needs a named person", () => {
+  const dir = path.join(copyFixture("spec-repo"), CHANGE);
+  const result = rec(dir, "--event", "approved", "--detail", "spec", "--who", "unknown");
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /an approval names a person/);
+});
