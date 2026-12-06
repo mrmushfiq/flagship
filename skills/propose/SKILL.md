@@ -85,6 +85,18 @@ base. Then the Next block.
    from, what the owner said here, the tier and why, and the exact files
    to read. Ask for the change folder and its open questions. Tell it the
    content-writer picks facts that are about the words.
+   **One pull request or slices?** When the tasks need more than one
+   builder role, ask the owner: **one pull request** (recommended for one
+   engineer: as today), or **slices for a team** (each engineer builds
+   and reviews their part in its own pull request, in parallel once the
+   contract lands). For slices, ask how half-built work stays away from
+   users: **integration branch** (recommended: slices merge into
+   `flagship/<id>`, then one pull request to the base; no flags needed)
+   or **feature flag** (only if the repo has one; each slice merges into
+   the base behind it). Optionally ask who builds each slice (GitHub
+   handles). Send the answers to the planner: it writes `tasks.md` from
+   `specs/_templates/tasks-sliced.md` and the Contracts section of
+   `design.md`. Never slice without the owner's choice.
 4. **Clarify.** Ask the owner the planner's questions. Send the answers
    back to the same planner (SendMessage in Claude Code; otherwise launch
    it again with the answers) and have it record them.
@@ -119,7 +131,9 @@ One screen:
 - every word of `copy.md` in full (the owner approves copy by reading
   it),
 - the requirements with their scenarios, briefly,
-- the tasks by role, and any model escalation,
+- the tasks by role, and any model escalation; for a sliced change, the
+  slices with owner, assignee and what each waits for, and the merge
+  mode (integration branch or flag),
 - the spec-lint result and any architect findings.
 
 Update the change's row in `specs/state.md` to "your approval". Then ask:

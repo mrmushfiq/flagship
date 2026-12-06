@@ -437,7 +437,7 @@ function write(root, answers, { dryRun }) {
         knownIssues: bulletList(answers.knownIssues, "- none", { raw: true }),
       }),
   );
-  for (const name of ["proposal.md", "spec.md", "design.md", "tasks.md", "copy.md", "design-ux.md"]) {
+  for (const name of ["proposal.md", "spec.md", "design.md", "tasks.md", "tasks-sliced.md", "copy.md", "design-ux.md"]) {
     writeNew(`specs/_templates/${name}`, fill(`specs/_templates/${name}`, {}));
   }
   writeNew("specs/recipes/README.md", fill("specs/recipes/README.md", {}));

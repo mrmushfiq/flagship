@@ -29,3 +29,10 @@ First version.
   `branches` tells the skills where you are; `apply` asks before
   switching your checkout (`git config flagship.switch`), and `next`
   reminds you to merge a hotfix back.
+- Feature slicing: a change that needs more than one builder can be
+  split for a team. `tasks.md` groups tasks into slices (owner,
+  assignee, what each waits for) with a contract in `design.md`; each
+  slice is built on `flagship/<id>.<slice>` and reviewed in its own pull
+  request, merging into an integration branch or behind a flag.
+  `spec-lint` checks the slices, `slices` works out their status from
+  git, and `trace --slice` keeps a slice to its own files.

@@ -51,6 +51,9 @@ the main checkout, one builder at a time.
 - No secrets in code, logs or error reports. Tests never call real
   external services.
 - Tick each task in `tasks.md` as you finish it.
+- If the brief names a slice, do only the tasks under its
+  `## Slice: <name>` heading, on `flagship/<id>.<name>`, and touch no
+  file another slice lists.
 
 ## Before you push
 

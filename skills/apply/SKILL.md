@@ -1,7 +1,7 @@
 ---
 name: apply
 description: Build an owner-approved change from specs/changes/<id>/ with the checks its tier needs. Commits the spec to flagship/<id>, runs the builders to open a pull request, runs the copy check, review and (tiers 2 and 3) QA and the visual critique, reports, and asks which findings to fix. Never merges.
-argument-hint: <change-id>
+argument-hint: <change-id> [--slice <name>]
 disable-model-invocation: true
 ---
 
@@ -31,6 +31,9 @@ standing on its own. Use your task list to show progress.
   stop.
 - Run `spec-lint.mjs specs/changes/<id>`. If it fails, say what failed
   and offer to fix it before building.
+
+**A sliced change** (`tasks.md` has `## Slice:` sections): go to
+"Building one slice" below instead of steps 2 and 3.
 
 ## 2. Branch
 
@@ -123,6 +126,39 @@ the step to "your call on fixes". Then ask:
 
 Never merge, push to a protected branch, or start a fix without the
 owner's yes.
+
+## Building one slice
+
+Run `git fetch origin` and `slices.mjs specs/changes/<id>`, and show the
+table. Without `--slice`, ask which slice to build: recommend a `ready`
+slice assigned to the person asking (`gh api user --jq .login`), then
+other `ready` slices. Never build a `waiting` slice: say what it waits
+for. A `pushed` slice is already being built; offer its fix rounds
+instead.
+
+- **Target.** `Merge: integration`: the slice's pull request goes into
+  `flagship/<id>`. If that branch isn't on origin yet (the first slice),
+  create it as in step 2: from `origin/<target>`, with only the spec
+  committed, and push it. `Merge: flag`: the slice goes into `<target>`,
+  and the first slice's branch also carries the spec commit.
+- **Branch.** `git switch -c flagship/<id>.<slice> origin/<into>`, where
+  `<into>` is the branch above. Push it.
+- **Build.** Launch only the slice's owner, with the slice name, its
+  branch, the target, and "do only the tasks under `## Slice: <slice>`
+  in `tasks.md`, tick them, then open the pull request into <into>". A
+  slice whose work needs a change to the Contracts section stops: the
+  spec goes back to Draft and the owner approves the new contract before
+  any slice continues. Slices already merged stay.
+- **Check.** Steps 4 to 6 as for any change, on the slice's pull request.
+  `trace.mjs --slice <slice>` keeps the slice to its own files. QA runs
+  in the last slice, against everything merged so far.
+- **The final pull request** (integration only). When `slices.mjs` says
+  every slice is merged, open one pull request from `flagship/<id>` into
+  `<target>`, and run step 5 on it: the full trace covers every
+  requirement across all slices. The owner merges it.
+
+Each slice's merge is the owner's call, as for any pull request; one
+approval of the spec covered building every slice.
 
 ## After the merge
 

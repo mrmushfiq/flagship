@@ -50,7 +50,13 @@ not commit.
   naming its owner role, its files and the requirement ids it covers.
   `[P]` marks tasks that touch different files and can run in parallel.
   The last three tasks are the full check, the archive and the update to
-  `specs/state.md`.
+  `specs/state.md`. If the brief says the owner chose slices for a team,
+  write it from `specs/_templates/tasks-sliced.md` instead: a contract
+  slice first, one slice per owner, a last slice that waits for all the
+  others and holds the closing tasks, the `Merge:` mode the owner chose,
+  and assignees if given. Then `design.md` Contracts must spell out every
+  endpoint, request and response shape, error and shared type the slices
+  build against, so each engineer can work alone.
 - `copy.md` placeholder when the change shows new words to users. The
   `content-writer` fills it; you list which strings are needed.
 

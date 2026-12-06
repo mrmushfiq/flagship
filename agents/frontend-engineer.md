@@ -49,6 +49,9 @@ the main checkout, one builder at a time.
   `design-ux.md` or the design standard. Fix and recapture until they
   match. List the paths in the pull request; keep them out of the repo.
 - Tick each task in `tasks.md` as you finish it.
+- If the brief names a slice, do only the tasks under its
+  `## Slice: <name>` heading, on `flagship/<id>.<name>`, and touch no
+  file another slice lists.
 
 ## Before you push
 

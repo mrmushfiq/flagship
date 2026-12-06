@@ -105,17 +105,64 @@ function parseSpec(file, text) {
   return { file, requirements };
 }
 
+/**
+ * tasks.md. A change for one builder lists its tasks under "## Tests
+ * first", "## Implementation" and "## Close". A change split for a team
+ * groups them into slices, each built and reviewed in its own pull request:
+ *
+ *   Merge: integration            (or: Merge: flag `appointment-reminders`)
+ *
+ *   ## Slice: contract
+ *   Owner: backend-engineer
+ *   Assignee: @ana                (optional)
+ *   Depends on: none
+ *
+ *   ### Tests first
+ *   - [ ] T001 [backend-engineer] ...
+ */
 export function parseTasks(text) {
   const lines = text.split("\n");
   const tasks = [];
+  const slices = [];
   let closing = false;
   let current = null;
+  let slice = null;
+  let merge = null;
   lines.forEach((line, i) => {
-    const heading = line.match(/^## (.+)$/);
-    if (heading) {
-      closing = heading[1].trim().toLowerCase() === "close";
+    const mergeLine = line.match(/^Merge:\s*(.+)$/);
+    if (mergeLine && !slice) {
+      const mode = mergeLine[1].trim().match(/^(integration|flag)\b/i)?.[1].toLowerCase() ?? null;
+      merge = { mode, flag: codeSpans(mergeLine[1])[0] ?? null, text: mergeLine[1].trim(), line: i + 1 };
+      return;
+    }
+    const sliceHeading = line.match(/^## Slice:\s*(.+)$/);
+    if (sliceHeading) {
+      slice = { name: unquote(sliceHeading[1].trim()), owner: null, assignee: null, dependsOn: [], dependsLine: null, line: i + 1 };
+      slices.push(slice);
+      closing = false;
       current = null;
       return;
+    }
+    const heading = line.match(/^(##|###) (.+)$/);
+    if (heading) {
+      if (heading[1] === "##") slice = null;
+      closing = heading[2].trim().toLowerCase() === "close";
+      current = null;
+      return;
+    }
+    if (slice && !current) {
+      const meta = line.match(/^(Owner|Assignee|Depends on):\s*(.*)$/i);
+      if (meta) {
+        const key = meta[1].toLowerCase();
+        const value = meta[2].trim();
+        if (key === "owner") slice.owner = unquote(value);
+        else if (key === "assignee") slice.assignee = unquote(value) || null;
+        else {
+          slice.dependsOn = /^none\b/i.test(value) || value === "" ? [] : value.split(",").map((name) => unquote(name.trim())).filter(Boolean);
+          slice.dependsLine = i + 1;
+        }
+        return;
+      }
     }
     const task = line.match(/^- \[([ xX])\] (T\d+)\s+(.*)$/);
     if (task) {
@@ -133,6 +180,7 @@ export function parseTasks(text) {
         files: [],
         filesLine: null,
         closing,
+        slice: slice?.name ?? null,
         line: i + 1,
         text: rest,
       };
@@ -145,7 +193,27 @@ export function parseTasks(text) {
       current.filesLine = i + 1;
     }
   });
-  return { tasks };
+  return { tasks, slices, merge };
+}
+
+/** The branch a slice is built on: flagship/<id>.<slice>. */
+export function sliceBranch(id, slice) {
+  return `flagship/${id}.${slice}`;
+}
+
+/** Every slice a slice waits for, directly or through others. Null on a cycle. */
+export function sliceDependencies(slices, name, seen = new Set()) {
+  if (seen.has(name)) return null;
+  const slice = slices.find((item) => item.name === name);
+  if (!slice) return new Set();
+  const all = new Set();
+  for (const dependency of slice.dependsOn) {
+    all.add(dependency);
+    const deeper = sliceDependencies(slices, dependency, new Set([...seen, name]));
+    if (deeper === null) return null;
+    for (const item of deeper) all.add(item);
+  }
+  return all;
 }
 
 function parseDesign(text) {
@@ -161,6 +229,7 @@ function parseDesign(text) {
     : null;
   const plan = section(text, "Test plan");
   const exceptions = section(text, "Ownership exceptions");
+  const contracts = section(text, "Contracts") ?? section(text, "Contract");
   const planRows = plan ? table(plan.lines, plan.firstLine)?.rows ?? [] : [];
   return {
     constitution,
@@ -185,6 +254,10 @@ function parseDesign(text) {
           line: row.line,
         }))
       : [],
+    // The shared shapes slices build against; "None." counts as empty.
+    contracts: contracts
+      ? { line: contracts.startLine, empty: contracts.lines.join("\n").replace(/<!--[\s\S]*?-->/g, "").trim().replace(/^none\.?$/i, "") === "" }
+      : null,
     lineCount: lines.length,
   };
 }

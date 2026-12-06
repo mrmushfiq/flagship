@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES, regulatedProblems } from "./lib/project.mjs";
-import { loadChange } from "./lib/change.mjs";
+import { loadChange, sliceDependencies } from "./lib/change.mjs";
 import { modelTableProblems } from "./lib/models.mjs";
 
 const USAGE = "usage: spec-lint.mjs <change-folder> [--draft] [--root <dir>] | --self-check [--root <dir>]";
@@ -90,6 +90,7 @@ function checkChange(root, folder, { draft = false } = {}) {
     at(folder, null, "no tasks.md");
   } else {
     checkTasks(change, requirements, project, proposal, tasksFile, at);
+    if (change.tasks.slices.length > 0) checkSlices(change, tasksFile, path.join(folder, "design.md"), at);
   }
 
   // Design
@@ -173,6 +174,76 @@ function checkTasks(change, requirements, project, proposal, tasksFile, at) {
     for (const [area, { task, file }] of areasHit) {
       at(tasksFile, task.line, `${task.id} touches ${file}, in the high-impact area "${area}", but the proposal is tier ${proposal.tier}; make it tier 3`);
     }
+  }
+}
+
+/**
+ * A change split for a team: every task in one slice, one owner per slice,
+ * no file in two slices, dependencies that exist and don't loop, and a
+ * contract to build against when slices wait on each other.
+ */
+function checkSlices(change, tasksFile, designFile, at) {
+  const { tasks, slices, merge } = change.tasks;
+  const names = new Set();
+  for (const slice of slices) {
+    if (names.has(slice.name)) at(tasksFile, slice.line, `slice "${slice.name}" is named twice`);
+    names.add(slice.name);
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(slice.name)) at(tasksFile, slice.line, `slice "${slice.name}": use lowercase letters, digits and dashes (it becomes the branch flagship/${change.id}.${slice.name})`);
+    if (!slice.owner) at(tasksFile, slice.line, `slice "${slice.name}" has no "Owner:" line`);
+    else if (!ROLES.includes(slice.owner)) at(tasksFile, slice.line, `slice "${slice.name}": unknown owner "${slice.owner}"`);
+    if (slice.assignee && !/^@[A-Za-z0-9-]+$/.test(slice.assignee)) at(tasksFile, slice.line, `slice "${slice.name}": assignee "${slice.assignee}" is not a GitHub @handle`);
+    if (slice.dependsLine === null) at(tasksFile, slice.line, `slice "${slice.name}" has no "Depends on:" line (write "none" for the first slice)`);
+    if (!tasks.some((task) => task.slice === slice.name)) at(tasksFile, slice.line, `slice "${slice.name}" has no tasks`);
+  }
+  for (const task of tasks) {
+    if (!task.slice) {
+      at(tasksFile, task.line, `${task.id} is outside every slice; in a sliced change each task belongs to one "## Slice:"`);
+      continue;
+    }
+    const slice = slices.find((item) => item.name === task.slice);
+    if (slice?.owner && task.role && task.role !== slice.owner) {
+      at(tasksFile, task.line, `${task.id} is for ${task.role}, but slice "${slice.name}" is owned by ${slice.owner}; one owner per slice`);
+    }
+  }
+  const fileSlices = new Map();
+  for (const task of tasks.filter((item) => item.slice && !item.closing)) {
+    for (const file of task.files) {
+      if (!fileSlices.has(file)) fileSlices.set(file, new Set());
+      fileSlices.get(file).add(task.slice);
+    }
+  }
+  for (const [file, owners] of fileSlices) {
+    if (owners.size > 1) at(tasksFile, null, `${file} is in more than one slice (${[...owners].join(", ")}); two pull requests would change it`);
+  }
+  let waits = false;
+  for (const slice of slices) {
+    for (const dependency of slice.dependsOn) {
+      waits = true;
+      if (dependency === slice.name) at(tasksFile, slice.dependsLine, `slice "${slice.name}" depends on itself`);
+      else if (!names.has(dependency)) at(tasksFile, slice.dependsLine, `slice "${slice.name}" depends on "${dependency}", which is not a slice`);
+    }
+    if (sliceDependencies(slices, slice.name) === null) at(tasksFile, slice.dependsLine, `slice "${slice.name}" is in a dependency loop`);
+  }
+  // The first slice carries the spec onto the branch; every other slice
+  // builds on it, so it must come first.
+  const [first, ...rest] = slices;
+  if (first && first.dependsOn.length > 0) at(tasksFile, first.line, `the first slice ("${first.name}") must depend on nothing: it lands first and carries the spec`);
+  for (const slice of rest) {
+    const all = sliceDependencies(slices, slice.name);
+    if (all && first && !all.has(first.name)) at(tasksFile, slice.dependsLine ?? slice.line, `slice "${slice.name}" must depend on "${first.name}", directly or through another slice: the first slice lands first`);
+  }
+  const closers = new Set(tasks.filter((task) => task.closing && task.slice).map((task) => task.slice));
+  if (closers.size > 1) at(tasksFile, null, `closing tasks are in more than one slice (${[...closers].join(", ")}); put them in the last one`);
+  for (const name of closers) {
+    const all = sliceDependencies(slices, name) ?? new Set();
+    const missing = slices.filter((slice) => slice.name !== name && !all.has(slice.name)).map((slice) => slice.name);
+    if (missing.length > 0) at(tasksFile, null, `slice "${name}" closes the change (archive), so it must depend on every other slice; it doesn't wait for ${missing.join(", ")}`);
+  }
+  if (!merge) at(tasksFile, null, 'no "Merge:" line: "Merge: integration" (slices merge into flagship/<id>, then one pull request to the base) or "Merge: flag `<name>`" (each slice merges into the base behind a feature flag)');
+  else if (!merge.mode) at(tasksFile, merge.line, `"Merge: ${merge.text}": use integration or flag`);
+  else if (merge.mode === "flag" && !merge.flag) at(tasksFile, merge.line, 'a flag merge names the flag: Merge: flag `<name>`');
+  if (waits && (!change.design || !change.design.contracts || change.design.contracts.empty)) {
+    at(designFile, change.design?.contracts?.line ?? null, 'slices depend on each other, so design.md needs a "## Contracts" section: the endpoints, request and response shapes, errors and shared types they build against');
   }
 }
 

@@ -21,7 +21,8 @@ Stop there.
 
 - `specs/state.md`
 - the folders in `specs/changes/` (not `archive/`) and each
-  `proposal.md`'s Status and tier
+  `proposal.md`'s Status and tier; for a sliced change (`## Slice:` in
+  `tasks.md`), `slices.mjs <folder>` after `git fetch origin`
 - `git status --short`, `git branch --show-current`, and
   `git log --oneline -10`
 - `branches.mjs` (with `--change <id>` for the change in flight): the
@@ -31,8 +32,10 @@ Stop there.
 
 ## 3. Show where things stand
 
-At most eight lines: each change in flight and what it waits on, and
-anything that doesn't match:
+At most eight lines: each change in flight and what it waits on (for a
+sliced change: the slices assigned to the person asking, those `ready`
+to start, and those `waiting` and on what), and anything that doesn't
+match:
 - a merged pull request still listed under Now,
 - a change folder missing from `specs/state.md`, or a row with no folder,
 - an approved change with no branch, or a branch with no pull request,
@@ -52,6 +55,9 @@ Ask, with the recommended option first. Pick from what applies, in this
 order:
 - tidy up after a merge (`/flagship:apply <id>`, "After the merge"),
 - pick fixes for an open pull request (`/flagship:apply <id>`),
+- build a ready slice, theirs first (`/flagship:apply <id> --slice <name>`),
+- open the final pull request of a sliced change whose slices are all
+  merged (`/flagship:apply <id>`),
 - approve the spec waiting for review (`/flagship:apply <id>` offers it),
 - finish a spec that's still being written (`/flagship:propose`),
 - start the top item under Next (`/flagship:propose "<item>"`).
