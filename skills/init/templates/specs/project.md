@@ -50,6 +50,29 @@ area: the experts approve, such as `@org/security` for auth.
 Commands no agent may run. The guard hook blocks them.
 {{ownerOnly}}
 
+## Sensitive data
+- Secrets: `block`
+- Patient data: `{{patientData}}`
+- Allowed: {{allowed}}
+- Data files: {{dataFiles}}
+
+Agents' writes are scanned as they happen (the guard), and every pull
+request's added lines in CI (the gate). Secrets (keys, tokens, passwords
+in connection strings) are always blocked. Patient data (SSNs, Medicare
+numbers, labeled MRNs and dates of birth) is `block`, `warn` or `off`;
+fake values pass: SSN 000-00-0000, MRN 00000, a birth date in 1900.
+Allowed lists folders of fake data that are never scanned. Agents never
+open Data files. Change this section only in its own pull request; in
+the regulated profile a rule-file reviewer must approve it.
+
+## Approved models
+{{approvedModels}}
+
+When this lists models (ids or aliases), every role must use one of
+them; `models.mjs` and the self-check fail otherwise. Use it for the
+models your agreements cover (a business associate agreement, zero data
+retention).
+
 ## Copy sources
 Paths `check-copy` searches for approved strings.
 {{copySources}}

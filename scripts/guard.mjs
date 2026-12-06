@@ -7,7 +7,13 @@
 // - git push --force or -f without --force-with-lease,
 // - shell commands that name a .env* file (except .env.example),
 // - any command listed under "Owner-only commands" in specs/project.md,
-// - file reads and writes of a .env* path (except .env.example).
+// - file reads and writes of a .env* path (except .env.example),
+// - reads, writes and commands that touch a data file (dumps, exports:
+//   "Sensitive data > Data files" in specs/project.md),
+// - writes and commands whose text holds a secret, or patient-like data
+//   when "Patient data" is block (warn: allowed, with a warning).
+//   Folders under "Sensitive data > Allowed" (fake data) are not scanned.
+// Every block says what to do instead and how to get an exception.
 //
 // Input formats:
 // - Claude Code, and Copilot's PascalCase form: { tool_name, tool_input, cwd }
@@ -23,6 +29,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { loadSensitive, sensitiveConfig, scanText, isAllowed, isDataFile, blockMessage } from "./lib/scan.mjs";
 
 const ALWAYS_PROTECTED = ["main", "master"];
 
@@ -62,19 +69,60 @@ function normalize(input) {
 }
 
 function check({ args, cwd }) {
+  const root = findRoot(cwd);
+  const sensitive = root ? loadSensitive(root) : sensitiveConfig("");
   const command = typeof args.command === "string" ? args.command : null;
-  if (command) return checkCommand(command, cwd);
-  for (const file of pathsIn(args)) {
+  if (command) return checkCommand(command, cwd, root, sensitive);
+  const files = pathsIn(args);
+  for (const file of files) {
     if (isEnvFile(file)) return `flagship guard: ${file} may hold secrets; agents don't read or write .env files (only .env.example).`;
+    const relative = repoPath(file, root ?? cwd);
+    if (isDataFile(relative, sensitive)) return blockMessage("data-file", { file: relative });
   }
+  const text = writtenText(args);
+  if (text === null) return null;
+  const file = files[0] ? repoPath(files[0], root ?? cwd) : null;
+  if (file && isAllowed(file, sensitive)) return null;
+  return contentBlock(text, file, sensitive);
+}
+
+/** A block message for secrets or patient data in text, or null. */
+function contentBlock(text, file, sensitive) {
+  const findings = scanText(text, { patient: sensitive.patient !== "off" });
+  const secret = findings.find((finding) => finding.kind === "secret");
+  if (secret) return blockMessage("secret", { file, rule: secret.rule });
+  const patient = findings.find((finding) => finding.kind === "patient");
+  if (patient && sensitive.patient === "block") return blockMessage("patient", { file, rule: patient.rule });
+  if (patient) warn(`flagship guard: warning: this looks like patient data (${patient.rule})${file ? ` in ${file}` : ""}. Use fake values (SSN 000-00-0000, MRN 00000, a date of birth in 1900). The CI gate reports it too.`);
   return null;
 }
 
-function checkCommand(command, cwd) {
+/** The new text a write or edit tool would put in a file, or null. */
+function writtenText(args) {
+  const keys = ["content", "new_string", "new_str", "file_text", "new_source", "text", "contents", "insert_text"];
+  const parts = keys.filter((key) => typeof args[key] === "string").map((key) => args[key]);
+  for (const edit of Array.isArray(args.edits) ? args.edits : []) {
+    for (const key of ["new_string", "new_str", "newText", "text"]) if (typeof edit?.[key] === "string") parts.push(edit[key]);
+  }
+  return parts.length > 0 ? parts.join("\n") : null;
+}
+
+function repoPath(file, root) {
+  const absolute = path.resolve(root, String(file));
+  const relative = path.relative(root, absolute);
+  return relative.startsWith("..") ? String(file) : relative.split(path.sep).join("/");
+}
+
+function checkCommand(command, cwd, root, sensitive) {
   const envFile = envFileIn(command);
   if (envFile) return `flagship guard: the command names ${envFile}, which may hold secrets; agents don't read .env files (only .env.example).`;
-
-  const root = findRoot(cwd);
+  for (const word of tokenize(command)) {
+    if (/^-/.test(word) || !/[./]/.test(word)) continue;
+    const relative = repoPath(word, root ?? cwd);
+    if (isDataFile(relative, sensitive)) return blockMessage("data-file", { file: relative });
+  }
+  const content = contentBlock(command, null, sensitive);
+  if (content) return content;
   const branches = root ? branchesOf(root) : { base: "main", protected: new Set(ALWAYS_PROTECTED) };
   for (const segment of segments(command)) {
     const push = gitPush(segment, branches.protected);

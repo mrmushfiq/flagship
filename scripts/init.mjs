@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { listFiles, loadProject as loadProjectText, ROLES, KINDS, PROFILES, RULE_FILES } from "./lib/project.mjs";
 import { generate as generateCodeowners } from "./codeowners.mjs";
 import { detect as detectBranches } from "./branches.mjs";
+import { DEFAULT_DATA_FILES } from "./lib/scan.mjs";
 import { compile } from "./lib/glob.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -54,6 +55,7 @@ const TRIGGERS = {
   "Data model": "schema change, migration, changes to a stored shape or a shared type",
   "Auth and security": "permissions, sessions, CSP or security headers, secrets handling",
   Money: "prices, charges, rounding, tax",
+  "Patient data": "new patient fields; logging, exporting or downloading patient data; sending it to a third party; a new screen or endpoint that shows it",
   "Public contracts": "API request or response shape, webhooks, exported SDK types",
   "Infra and deploy": "deploy, CI, environment, runtime config",
   "User data leaving the device": "anything that sends user content to a server or third party",
@@ -198,6 +200,8 @@ function detect(root) {
       branches: { base: branches.base, protected: branches.protected },
       profile: "standard",
       ruleReviewers: [],
+      sensitive: { patient: null, allowed: [], dataFiles: DEFAULT_DATA_FILES },
+      approvedModels: [],
     },
   };
 }
@@ -218,6 +222,7 @@ function detectHighImpact({ files, isDir, dataDirs, infraPatterns, rows }) {
   };
   const auth = [...dirsNamed(/^(auth|security|permissions)$/), ...files.filter((file) => /^(src\/)?middleware\.(ts|js)$/.test(file))];
   const billing = dirsNamed(/^(billing|payments?|stripe|checkout|subscriptions?)$/);
+  const patient = dirsNamed(/^(patients?|phi|pii|ehr|emr|fhir|hl7|clinical|charts?|encounters?)$/);
   const contracts = rows.filter((row) => row.kind === "server" && row.why === "API routes").flatMap((row) => row.patterns);
   contracts.push(...files.filter((file) => /(^|\/)openapi[^/]*\.(ya?ml|json)$/.test(file)));
   if (isDir("apps/api")) contracts.push("apps/api/**");
@@ -226,6 +231,7 @@ function detectHighImpact({ files, isDir, dataDirs, infraPatterns, rows }) {
     area("Data model", dataDirs.map((dir) => `${dir}/**`), true),
     area("Auth and security", auth, true),
     area("Money", billing, billing.length > 0),
+    area("Patient data", patient, patient.length > 0),
     area("Public contracts", contracts, true),
     area("Infra and deploy", infraPatterns, true),
     area("User data leaving the device", [], true),
@@ -421,6 +427,10 @@ function write(root, answers, { dryRun }) {
         .join("\n"),
       ownerOnly: bulletList(answers.ownerOnly, "(none yet)"),
       copySources: bulletList(answers.copySources, "(none yet: add the files or folders that hold user-facing strings)"),
+      patientData: answers.sensitive?.patient ?? (profile === "regulated" ? "block" : "off"),
+      allowed: (answers.sensitive?.allowed ?? []).map((p) => `\`${p}\``).join(", ") || "(none)",
+      dataFiles: (answers.sensitive?.dataFiles ?? DEFAULT_DATA_FILES).map((p) => `\`${p}\``).join(", "),
+      approvedModels: bulletList(answers.approvedModels, "(none: any model)"),
       roleNotes:
         Object.entries(answers.roleNotes ?? {})
           .map(([role, notes]) => `### ${role}\n${notes.map((note) => `- ${note}`).join("\n")}`)

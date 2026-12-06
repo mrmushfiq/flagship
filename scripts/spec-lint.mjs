@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES, regulatedProblems } from "./lib/project.mjs";
 import { loadChange, sliceDependencies } from "./lib/change.mjs";
-import { modelTableProblems } from "./lib/models.mjs";
+import { modelTableProblems, approvedModelProblems } from "./lib/models.mjs";
 
 const USAGE = "usage: spec-lint.mjs <change-folder> [--draft] [--root <dir>] | --self-check [--root <dir>]";
 
@@ -279,6 +279,7 @@ function checkRepo(root) {
   findings.push(...project.problems);
   findings.push(...modelTableProblems(project));
   findings.push(...regulatedProblems(project));
+  findings.push(...approvedModelProblems(project).problems);
   findings.push(...loadConstitution(root).problems);
   findings.push(...loadState(root).problems);
   if (project.owners.length > 0) {

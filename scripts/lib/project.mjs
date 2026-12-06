@@ -58,7 +58,7 @@ export function loadProject(root) {
   const file = path.join(root, "specs", "project.md");
   const problems = [];
   if (!existsSync(file)) {
-    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], branches: parseBranches(""), profile: "standard", problems: [`${rel(root, file)}: missing`] };
+    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], branches: parseBranches(""), profile: "standard", approvedModels: [], problems: [`${rel(root, file)}: missing`] };
   }
   const text = readFileSync(file, "utf8");
   const where = (line) => `${rel(root, file)}:${line}`;
@@ -105,12 +105,15 @@ export function loadProject(root) {
     models.push({ role, claudeModel, claudeEffort, copilotModel, codexModel, codexEffort, line: row.line });
   }
 
+  const approvedSection = section(text, "Approved models");
+  const approvedModels = approvedSection ? bullets(approvedSection.lines, approvedSection.firstLine).map((item) => unquote(item.text.split(/\s+[—–(-]\s*/)[0].trim())).filter(Boolean) : [];
+
   const profileSection = section(text, "Profile");
   const profileItem = profileSection ? bullets(profileSection.lines, profileSection.firstLine).find((item) => /^profile:/i.test(item.text)) : null;
   const profile = profileItem ? unquote(profileItem.text.replace(/^profile:\s*/i, "")).toLowerCase() : "standard";
   if (!PROFILES.includes(profile)) problems.push(`${where(profileItem.line)}: unknown profile "${profile}" (use ${PROFILES.join(" or ")})`);
 
-  return { owners, highImpact, ownerOnly, copySources, models, branches: parseBranches(text), profile, problems, file };
+  return { owners, highImpact, ownerOnly, copySources, models, approvedModels, branches: parseBranches(text), profile, problems, file };
 }
 
 export const PROFILES = ["standard", "regulated"];

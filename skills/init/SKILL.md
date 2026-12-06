@@ -1,6 +1,6 @@
 ---
 name: init
-description: Set up Flagship in this repo. Detects the layout and stack, asks at most four questions (owners, high-impact areas, check commands, owner-only commands and the profile; a fifth for reviewers when regulated), writes AGENTS.md, the specs folder, the constitution draft, the state file, both settings files, the CI gate and CODEOWNERS, then stops for the owner to ratify the constitution. Options --vendor and --vendor codex copy Flagship into the repo.
+description: Set up Flagship in this repo. Detects the layout and stack, asks at most four questions (owners, high-impact areas, check commands, owner-only commands and the profile; one more round when regulated, for reviewers, approved models and fake-data folders), writes AGENTS.md, the specs folder, the constitution draft, the state file, both settings files, the CI gate and CODEOWNERS, then stops for the owner to ratify the constitution. Options --vendor and --vendor codex copy Flagship into the repo.
 argument-hint: "[--vendor | --vendor codex]"
 disable-model-invocation: true
 ---
@@ -10,8 +10,8 @@ Options: $ARGUMENTS
 **Conventions.** Scripts: `node "${CLAUDE_PLUGIN_ROOT}/scripts/<name>.mjs"`;
 if that path shows unexpanded, the plugin root is two folders above this
 file. Questions: your question tool (AskUserQuestion, ask_user), at most
-four in all (five in the regulated profile), recommended option first,
-each standing on its own. Use
+four in all, plus one round for the regulated profile, recommended
+option first, each standing on its own. Use
 your task list to show progress.
 
 ## 1. Detect
@@ -23,7 +23,7 @@ rule files and handoff docs), a draft `answers` object and open
 `questions`. Read the README, the rule files and the handoff docs it
 lists; they feed the constitution and the state file.
 
-## 2. Ask (at most four questions)
+## 2. Ask (at most four questions, plus the regulated round)
 
 1. **Owners.** Show the proposed Owners table (pattern, owner, kind) and
    the folders no row covers. Ask to confirm it, assigning every
@@ -39,12 +39,26 @@ lists; they feed the constitution and the state file.
    branches start from it; or there were two candidates). Confirm once;
    it isn't asked again per change.
 4. **Owner-only commands and secret files**: commands no agent may run
-   (production migrations, deploys, `terraform apply`) and files holding
-   secrets (default `.env`, `.env.local`). Ask in the same round:
+   (production migrations, deploys, `terraform apply`, anything that
+   connects to a production database) and files holding secrets (default
+   `.env`, `.env.local`). Ask in the same round:
    **profile**, standard (recommended for most repos) or regulated (for
    healthcare and other audited code: human reviewers required on
    high-impact areas and on the files that hold rules).
-5. **Reviewers** (regulated, or when the owner wants them): for each
+5. **The regulated round** (regulated only, one call of up to three
+   questions):
+   - **Reviewers**, below.
+   - **Approved models**: the models your agreements cover (a business
+     associate agreement, zero data retention), or "any model".
+     Recommended: the Claude models your organization has cleared.
+   - **Fake-data folders**: folders of made-up test data the scan skips
+     (`answers.sensitive.allowed`, such as `test/fixtures/**`), and any
+     data dumps or exports to add to `answers.sensitive.dataFiles`.
+   Patient data scanning is `block` in the regulated profile; say so,
+   and that fake values pass (SSN 000-00-0000, MRN 00000, a 1900 birth
+   date).
+
+   **Reviewers** (regulated, or when the owner wants them): for each
    high-impact area, and for the rule files (`specs/project.md`,
    `specs/constitution.md`, `.github/CODEOWNERS`, `.github/workflows/**`,
    `.flagship/**`), which people or GitHub team approve changes
@@ -53,9 +67,11 @@ lists; they feed the constitution and the state file.
    protection, one of them must approve before a merge. Optional per
    Owners row too.
 
-Fold reviewers into `answers.highImpact[].reviewers`,
+Pre-select the Patient data high-impact area when detection found
+patient folders, and always in the regulated profile. Fold reviewers into `answers.highImpact[].reviewers`,
 `answers.owners[].reviewers` and `answers.ruleReviewers`; the profile
-into `answers.profile`. If `existing.codeowners` is true, init keeps that
+into `answers.profile`; approved models into `answers.approvedModels`;
+and set `answers.sensitive.patient` to `block` when regulated. If `existing.codeowners` is true, init keeps that
 file: show `codeowners.mjs` output as the proposed file to merge.
 
 Fold the answers into `answers`. Also fill: `product` (one or two lines

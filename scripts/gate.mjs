@@ -12,7 +12,7 @@
 // in specs/project.md; the change's spec is approved;
 // spec-lint on the change folder; check-copy when it has copy.md; and the
 // trace (every changed file has an owner and a task, every requirement a
-// test). A pull request with no change folder is tier 0: only the
+// test); and the sensitive-data scan of the added lines. A pull request with no change folder is tier 0: only the
 // self-check and the trace run.
 // Exit 0: every check passed. 1: a check failed. 2: usage error.
 
@@ -24,6 +24,8 @@ import { projectRoot, loadProject, rel } from "./lib/project.mjs";
 import { loadChange, changeIdOf } from "./lib/change.mjs";
 import { refExists, changedFiles } from "./lib/git.mjs";
 import { trace, packet as tracePacket, defaultBase, findChangeFolder } from "./trace.mjs";
+import { scan, report as scanReport } from "./scan.mjs";
+import { addedLines } from "./lib/git.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const MARKER = "<!-- flagship-gate -->";
@@ -61,7 +63,7 @@ function main(argv) {
 /** Runs every check. Returns { checks, trace }. */
 export function gate(root, project, { base, head, headRef }) {
   const checks = [];
-  const add = (name, status, detail, fix = null) => checks.push({ name, status, detail, fix });
+  const add = (name, status, detail, fix = null, notes = []) => checks.push({ name, status, detail, fix, notes });
   const script = (name, args) => {
     const run = spawnSync(process.execPath, [path.join(HERE, name), ...args], { cwd: root, encoding: "utf8" });
     return { code: run.status, output: (run.stdout + run.stderr).trim() };
@@ -72,6 +74,15 @@ export function gate(root, project, { base, head, headRef }) {
 
   const owners = script("codeowners.mjs", ["--check", "--root", root]);
   add("CODEOWNERS in step", owners.code === 0 ? "pass" : "fail", owners.output, "Change reviewers only in `specs/project.md`, then run `node .flagship/scripts/codeowners.mjs --write` and commit `.github/CODEOWNERS` in the same pull request.");
+
+  const scanned = scan(root, addedLines(root, base, head));
+  add(
+    "Sensitive data",
+    scanned.failures.length === 0 ? "pass" : "fail",
+    scanReport({ ...scanned, notes: [] }),
+    "Remove the value from the pull request (and rotate a real key: it is in the branch history), or, for fake data that only looks real, move it into a folder under \"Sensitive data > Allowed\" in `specs/project.md`; adding a folder there is its own pull request, approved by a rule-file reviewer.",
+    scanned.notes.map((item) => `${item.file}:${item.line}: ${item.kind === "log" ? "a log line names a patient field" : `possible patient data (${item.rule})`}: \`${item.sample.replace(/`/g, "'")}\``),
+  );
 
   const { folder, slice } = locateChange(root, base, head, headRef);
   const change = folder ? loadChange(folder) : null;
@@ -127,6 +138,8 @@ export function render({ checks, trace: traced }) {
   const out = [MARKER, "## Flagship gate", ""];
   out.push(failed.length === 0 ? "Every check passed." : `${failed.length} check${failed.length === 1 ? "" : "s"} failed. Each says how to fix it below.`, "");
   out.push("| Check | Result |", "|---|---|", ...checks.map((check) => `| ${check.name} | ${icon[check.status]} |`), "");
+  const notes = checks.flatMap((check) => check.notes ?? []);
+  if (notes.length > 0) out.push("**For the reviewer to judge** (not failures):", "", ...notes.map((note) => `- ${note}`), "");
   for (const check of failed) {
     out.push(`<details open><summary><b>${check.name}</b>: what failed and how to fix it</summary>`, "", "```text", check.detail || "(no output)", "```", "");
     if (check.fix) out.push(`**How to fix:** ${check.fix}`, "");

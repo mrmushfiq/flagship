@@ -11,7 +11,7 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { findRoot, projectRoot, loadProject, ROLES } from "./lib/project.mjs";
 import { loadChange } from "./lib/change.mjs";
-import { resolveRole, modelTableProblems, claudeModelProblem } from "./lib/models.mjs";
+import { resolveRole, modelTableProblems, claudeModelProblem, approvedModelProblems } from "./lib/models.mjs";
 
 const USAGE = "usage: models.mjs [--role <role>] [--change <dir>] [--target claude|copilot|codex] [--root <dir>]";
 const TARGETS = ["claude", "copilot", "codex"];
@@ -55,7 +55,9 @@ function main(argv) {
     delete resolved.problem;
     roles[name] = resolved;
   }
-  const output = { target, repo: project ? "specs/project.md" : "none (Flagship defaults)", change: change?.id ?? null, roles, problems };
+  const approved = approvedModelProblems(project, change);
+  problems.push(...approved.problems);
+  const output = { target, approvedModels: project?.approvedModels ?? [], approvedNotes: approved.notes, repo: project ? "specs/project.md" : "none (Flagship defaults)", change: change?.id ?? null, roles, problems };
   console.log(JSON.stringify(output, null, 2));
   return problems.length > 0 ? 1 : 0;
 }

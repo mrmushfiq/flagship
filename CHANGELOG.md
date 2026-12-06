@@ -36,3 +36,10 @@ First version.
   request, merging into an integration branch or behind a flag.
   `spec-lint` checks the slices, `slices` works out their status from
   git, and `trace --slice` keeps a slice to its own files.
+- Sensitive data: the guard scans what agents write for secrets (always
+  blocked) and patient-like data (blocked in the regulated profile), and
+  blocks data dumps and exports; `scan` checks every added line in the
+  gate, and flags log lines that name patient fields for the reviewer.
+  Each block says what to do instead and how to get an exception.
+  An Approved models list fails any role set outside it. `init`
+  proposes a Patient data high-impact area.

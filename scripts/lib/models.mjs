@@ -61,6 +61,40 @@ export function modelTableProblems(project) {
   return problems;
 }
 
+/** A model id compared loosely: aliases to today's ids, dots to dashes. */
+function canonical(value) {
+  const lower = String(value).trim().toLowerCase();
+  return (CURRENT_IDS[lower] ?? lower).replace(/\./g, "-");
+}
+
+/**
+ * Roles set to a model outside "## Approved models" in specs/project.md,
+ * such as the models a business associate agreement covers. Empty list:
+ * no check. A Copilot or Codex role with no model uses the session's
+ * model, which this can't see: a note, not a problem.
+ */
+export function approvedModelProblems(project, change = null) {
+  const approved = new Set((project?.approvedModels ?? []).map(canonical));
+  if (approved.size === 0) return { problems: [], notes: [] };
+  const problems = [];
+  const notes = [];
+  const outside = (value) => !approved.has(canonical(value));
+  for (const role of ROLES) {
+    const claude = resolveRole(role, "claude", { project, change });
+    if (claude.model === "inherit") problems.push(`${role}: Claude model "inherit" can't be checked against Approved models; set an approved model`);
+    else if (outside(claude.model)) problems.push(`${role}: Claude model ${claude.model} (${claude.source.model}) is not in Approved models (specs/project.md)`);
+    for (const target of ["copilot", "codex"]) {
+      const resolved = resolveRole(role, target, { project, change });
+      if (resolved.model && outside(resolved.model)) problems.push(`${role}: ${target === "copilot" ? "Copilot" : "Codex"} model ${resolved.model} is not in Approved models (specs/project.md)`);
+    }
+  }
+  const unset = ["copilot", "codex"].filter((target) => ROLES.some((role) => !resolveRole(role, target, { project, change }).model));
+  for (const target of unset) {
+    notes.push(`${target === "copilot" ? "Copilot" : "Codex"}: some roles have no model set, so they use the session's model; make sure people pick an approved one, or set the ${target === "copilot" ? "Copilot" : "Codex"} model column`);
+  }
+  return { problems, notes };
+}
+
 /** The builders whose tasks in this change touch a high-impact path. */
 export function highImpactBuilders(change, project) {
   const roles = new Set();

@@ -47,8 +47,10 @@
 .flagship/scripts/lib/markdown.mjs
 .flagship/scripts/lib/models.mjs
 .flagship/scripts/lib/project.mjs
+.flagship/scripts/lib/scan.mjs
 .flagship/scripts/models.mjs
 .flagship/scripts/owners.mjs
+.flagship/scripts/scan.mjs
 .flagship/scripts/slices.mjs
 .flagship/scripts/spec-lint.mjs
 .flagship/scripts/trace.mjs
