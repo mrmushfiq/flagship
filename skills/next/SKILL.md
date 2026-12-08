@@ -23,6 +23,10 @@ Stop there.
 - the folders in `specs/changes/` (not `archive/`) and each
   `proposal.md`'s Status and tier; for a sliced change (`## Slice:` in
   `tasks.md`), `slices.mjs <folder>` after `git fetch origin`
+- changes being built by others: `git branch -r --list 'origin/flagship/*'`.
+  A sliced change's spec lives on `flagship/<id>` until it merges, so it
+  may not be in your checkout: `slices.mjs <id>` reads it from origin
+  and says where. Don't switch branches for it
 - `git status --short`, `git branch --show-current`, and
   `git log --oneline -10`
 - `branches.mjs` (with `--change <id>` for the change in flight): the

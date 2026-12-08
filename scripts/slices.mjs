@@ -2,7 +2,12 @@
 // Where each slice of a change stands, worked out from git: nobody edits a
 // status table, so two engineers never conflict over one.
 //
-//   node slices.mjs <change-folder> [--assignee @name] [--json] [--root <dir>]
+//   node slices.mjs <change-folder | change-id> [--assignee @name] [--json] [--root <dir>]
+//
+// The spec of a sliced change may not be in your checkout: with an
+// integration branch it lives on flagship/<id> until the change merges.
+// Then this reads it from origin (flagship/<id>, a slice branch, or the
+// base), without switching branches, and says where it read it.
 //
 // Per slice: owner, assignee, what it waits for, its branch, the branch its
 // pull request goes into, its tasks done, and its state:
@@ -14,14 +19,15 @@
 // Run `git fetch origin` first; this reads origin's branches.
 // Exit 0. 1: not a sliced change. 2: usage error.
 
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { projectRoot, loadProject, rel } from "./lib/project.mjs";
 import { loadChange, parseTasks, sliceBranch, changeIdOf } from "./lib/change.mjs";
 import { git, refExists } from "./lib/git.mjs";
 
-const USAGE = "usage: slices.mjs <change-folder> [--assignee @name] [--json] [--root <dir>]";
+const USAGE = "usage: slices.mjs <change-folder | change-id> [--assignee @name] [--json] [--root <dir>]";
 
 function main(argv) {
   const args = [...argv];
@@ -29,19 +35,69 @@ function main(argv) {
   const assignee = takeOption(args, "--assignee");
   const json = takeFlag(args, "--json");
   if (args.length !== 1) return usage();
-  const folder = path.resolve(args[0]);
-  if (!existsSync(path.join(folder, "tasks.md"))) return fail(`${args[0]}: no tasks.md`);
-  const root = projectRoot(rootFlag, folder);
+  const local = path.resolve(args[0]);
+  const root = projectRoot(rootFlag, nearestExisting(local));
   if (!root) return fail("no specs/project.md at --root or above the change folder");
-  const change = loadChange(folder);
+  let change;
+  let readFrom = null;
+  if (existsSync(path.join(local, "tasks.md"))) {
+    change = loadChange(local);
+  } else {
+    const id = path.basename(local);
+    const found = specFromOrigin(root, loadProject(root), id);
+    if (!found) return fail(`${args[0]}: no tasks.md here, and no branch on origin carries specs/changes/${id}/ (run git fetch origin, and check the change id)`);
+    change = { ...loadChange(found.dir), folder: path.join(root, "specs", "changes", id) };
+    readFrom = found.ref;
+  }
   if (change.tasks.slices.length === 0) {
     console.log(`${change.id} isn't split into slices: one pull request builds it.`);
     return 1;
   }
-  const result = status(root, loadProject(root), change);
+  const result = { ...status(root, loadProject(root), change), readFrom };
   const shown = assignee ? { ...result, slices: result.slices.filter((slice) => slice.assignee === assignee) } : result;
   console.log(json ? JSON.stringify(shown, null, 2) : table(shown));
   return 0;
+}
+
+function nearestExisting(file) {
+  let dir = file;
+  while (!existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  return dir;
+}
+
+/**
+ * The change folder from the first origin branch that has it: the
+ * integration branch, a slice branch (behind a flag, the first slice
+ * carries the spec), then the base. Copied to a temp folder; returns
+ * { ref, dir } or null.
+ */
+export function specFromOrigin(root, project, id) {
+  const prefix = `specs/changes/${id}`;
+  let sliceRefs = [];
+  try {
+    sliceRefs = git(root, ["for-each-ref", "--format=%(refname:short)", `refs/remotes/origin/flagship/${id}.*`]).split("\n").filter(Boolean);
+  } catch {
+    sliceRefs = [];
+  }
+  const candidates = [`origin/flagship/${id}`, ...sliceRefs, `origin/${project.branches.base}`];
+  for (const ref of candidates) {
+    if (!refExists(root, ref)) continue;
+    let files = [];
+    try {
+      files = git(root, ["ls-tree", "-r", "--name-only", ref, prefix]).split("\n").filter(Boolean);
+    } catch {
+      continue;
+    }
+    if (!files.includes(`${prefix}/tasks.md`)) continue;
+    const dir = path.join(mkdtempSync(path.join(tmpdir(), "flagship-spec-")), id);
+    for (const file of files) {
+      const target = path.join(dir, file.slice(prefix.length + 1));
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, git(root, ["show", `${ref}:${file}`]));
+    }
+    return { ref, dir };
+  }
+  return null;
 }
 
 export function status(root, project, change) {
@@ -111,6 +167,7 @@ function doneTasks(root, ref, folder, id) {
 
 function table(result) {
   const lines = [
+    ...(result.readFrom ? [`(The spec isn't in this checkout; read from ${result.readFrom}.)`, ""] : []),
     `${result.change}: ${result.merge === "flag" ? `slices merge into ${result.into} behind the flag \`${result.flag}\`` : `slices merge into ${result.into}`}`,
     "",
     "| Slice | Owner | Assignee | Waits for | Tasks | State |",

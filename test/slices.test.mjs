@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { run, copyFixture, gitFixture, git, commit, SLICED } from "./helpers.mjs";
 
@@ -78,6 +79,30 @@ test("slices: state comes from git, not a status table", () => {
   const mine = JSON.parse(run("slices.mjs", [path.join(root, CHANGE), "--json", "--assignee", "@chen"]).stdout);
   assert.deepEqual(mine.slices.map((slice) => slice.name), ["frontend"]);
   assert.match(run("slices.mjs", [path.join(root, CHANGE)]).stdout, /\| frontend \| frontend-engineer \| @chen \| \(merged\) \| 0\/2 \| ready \|/);
+});
+
+test("slices: on the base, where the spec isn't yet, it is read from the integration branch on origin", () => {
+  const root = gitFixture("spec-repo");
+  // The spec is committed only on flagship/add-export-csv, as apply does.
+  git(root, ["rm", "-rq", CHANGE]);
+  commit(root, {}, "no spec on main");
+  git(root, ["switch", "-qc", "flagship/add-export-csv", "HEAD~1"]);
+  slicedFolder(root);
+  commit(root, {}, "slice the change");
+  const origin = mkdtempSync(path.join(tmpdir(), "flagship-origin-"));
+  git(origin, ["init", "-q", "--bare"]);
+  git(root, ["remote", "add", "origin", origin]);
+  git(root, ["push", "-q", "origin", "flagship/add-export-csv", "main"]);
+  git(root, ["fetch", "-q", "origin"]);
+  git(root, ["switch", "-q", "main"]);
+  assert.ok(!existsSync(path.join(root, CHANGE, "tasks.md")));
+
+  const result = run("slices.mjs", ["add-export-csv", "--root", root], { cwd: root });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /The spec isn't in this checkout; read from origin\/flagship\/add-export-csv/);
+  assert.match(result.stdout, /\| contract \| backend-engineer \| @ana \|/);
+  assert.equal(JSON.parse(run("slices.mjs", [path.join(root, CHANGE), "--json"], { cwd: root }).stdout).readFrom, "origin/flagship/add-export-csv");
+  assert.match(run("slices.mjs", ["no-such-change", "--root", root], { cwd: root }).stderr, /no branch on origin carries specs\/changes\/no-such-change/);
 });
 
 test("slices: a change that isn't sliced says so", () => {

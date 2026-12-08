@@ -39,7 +39,12 @@ required in the regulated profile; the gate checks it.
 ## 1. Ready?
 
 - No change id, or no such folder: list the open changes from
-  `specs/state.md` and ask which one.
+  `specs/state.md` and ask which one. A sliced change built by a team may
+  have no folder in your checkout (its spec is on `flagship/<id>`): run
+  `git fetch origin` and `slices.mjs <id>`, which reads it from origin and
+  says from which branch. Read its files with
+  `git show <that branch>:specs/changes/<id>/<file>`; don't switch
+  branches for it. Then go to "Building one slice".
 - `proposal.md` Status isn't `Approved`: show in one line what's pending
   and ask: approve it now (recommended, if the owner has seen it), show
   it first (runs the "Show the owner" step of `/flagship:propose`), or
@@ -149,8 +154,8 @@ owner's yes.
 
 ## Building one slice
 
-Run `git fetch origin` and `slices.mjs specs/changes/<id>`, and show the
-table. Without `--slice`, ask which slice to build: recommend a `ready`
+Run `git fetch origin` and `slices.mjs <id>` (it reads the spec from
+origin when it isn't in your checkout), and show the table. Without `--slice`, ask which slice to build: recommend a `ready`
 slice assigned to the person asking (`gh api user --jq .login`), then
 other `ready` slices. Never build a `waiting` slice: say what it waits
 for. A `pushed` slice is already being built; offer its fix rounds
