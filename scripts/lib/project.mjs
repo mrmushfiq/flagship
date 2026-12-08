@@ -59,7 +59,7 @@ export function loadProject(root) {
   const file = path.join(root, "specs", "project.md");
   const problems = [];
   if (!existsSync(file)) {
-    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], branches: parseBranches(""), profile: "standard", approvedModels: [], deployment: [], securityAreas: DEFAULT_SECURITY_AREAS, problems: [`${rel(root, file)}: missing`] };
+    return { owners: [], highImpact: [], ownerOnly: [], copySources: [], models: [], branches: parseBranches(""), profile: "standard", approvedModels: [], deployment: [], securityAreas: DEFAULT_SECURITY_AREAS, architecture: parseArchitecture("", () => "", []), problems: [`${rel(root, file)}: missing`] };
   }
   const text = readFileSync(file, "utf8");
   const where = (line) => `${rel(root, file)}:${line}`;
@@ -128,7 +128,73 @@ export function loadProject(root) {
   const profile = profileItem ? unquote(profileItem.text.replace(/^profile:\s*/i, "")).toLowerCase() : "standard";
   if (!PROFILES.includes(profile)) problems.push(`${where(profileItem.line)}: unknown profile "${profile}" (use ${PROFILES.join(" or ")})`);
 
-  return { owners, highImpact, ownerOnly, copySources, models, approvedModels, deployment, securityAreas, branches: parseBranches(text), profile, problems, file };
+  const architecture = parseArchitecture(text, where, problems);
+
+  return { owners, highImpact, ownerOnly, copySources, models, approvedModels, deployment, securityAreas, architecture, branches: parseBranches(text), profile, problems, file };
+}
+
+export const DOC_STATUSES = ["current", "reference"];
+
+/**
+ * The "## Architecture" section: the design docs agents read and keep up
+ * to date.
+ *   - Folder: `docs/architecture/`         every .md in it is current
+ *   - Decision records: `docs/decisions/`  NNNN-title.md, one per decision
+ *   | Doc | Covers | Status |              docs elsewhere, and any doc
+ *   | `ARCHITECTURE.md` | ... | current |  marked reference (history only)
+ * Without the section: { present: false } and nothing is required.
+ */
+export function parseArchitecture(text, where, problems) {
+  const found = section(text, "Architecture");
+  if (!found) return { present: false, folder: null, decisions: null, docs: [], line: null };
+  const items = bullets(found.lines, found.firstLine);
+  const value = (label) => {
+    const item = items.find((entry) => entry.text.toLowerCase().startsWith(label));
+    return item ? patternsIn(item.text.split(":").slice(1).join(":"))[0]?.replace(/\/+$/, "") ?? null : null;
+  };
+  const docs = [];
+  for (const row of table(found.lines, found.firstLine)?.rows ?? []) {
+    const [docCell = "", covers = "", statusCell = ""] = row.cells;
+    const doc = patternsIn(docCell)[0] ?? "";
+    const status = unquote(statusCell).toLowerCase();
+    if (!doc) problems.push(`${where(row.line)}: Architecture row has no doc`);
+    if (!DOC_STATUSES.includes(status)) problems.push(`${where(row.line)}: Architecture doc status "${status}" must be current or reference`);
+    docs.push({ path: doc, covers, status, line: row.line });
+  }
+  return { present: true, folder: value("folder"), decisions: value("decision records"), docs, line: found.startLine };
+}
+
+/**
+ * Every registered design doc: each .md in the folder (current unless the
+ * table says reference) and each table row. [{ path, covers, status }]
+ */
+export function architectureDocs(root, project) {
+  const arch = project.architecture;
+  if (!arch?.present) return [];
+  const listed = new Map(arch.docs.filter((doc) => doc.path).map((doc) => [doc.path, doc]));
+  const inFolder = arch.folder ? listFiles(root).filter((file) => file.startsWith(`${arch.folder}/`) && file.endsWith(".md")) : [];
+  for (const file of inFolder) if (!listed.has(file)) listed.set(file, { path: file, covers: "", status: "current", line: null });
+  return [...listed.values()];
+}
+
+/** How a path relates to the design docs: "current", "reference", "decision", "new" (in the folder) or null. */
+export function docStatus(root, project, file) {
+  const arch = project.architecture;
+  if (!arch?.present) return null;
+  const doc = architectureDocs(root, project).find((item) => item.path === file);
+  if (doc) return doc.status;
+  if (arch.decisions && file.startsWith(`${arch.decisions}/`)) return "decision";
+  if (arch.folder && file.startsWith(`${arch.folder}/`) && file.endsWith(".md")) return "new";
+  return null;
+}
+
+/** Self-check problems: registered docs that don't exist. */
+export function architectureProblems(root, project) {
+  const problems = [];
+  for (const doc of project.architecture?.docs ?? []) {
+    if (doc.path && !existsSync(path.join(root, doc.path))) problems.push(`specs/project.md:${doc.line}: Architecture doc ${doc.path} doesn't exist; fix the path, or take the row out`);
+  }
+  return problems;
 }
 
 export const DEPLOYMENT_TYPES = ["internal-onprem", "internal-cloud", "public"];
@@ -200,6 +266,21 @@ export function regulatedProblems(project) {
   for (const area of project.highImpact) {
     if (area.reviewers.length === 0) {
       problems.push(`specs/project.md:${area.line}: High-impact area "${area.area}" has no reviewers; the regulated profile needs a person or team (@org/team) to approve changes there`);
+    }
+  }
+  for (const doc of (project.architecture?.docs ?? []).filter((item) => item.status === "current" && item.path)) {
+    const result = resolveOwner(doc.path, project.owners);
+    const row = result && !result.collision ? project.owners.find((candidate) => candidate.line === result.line) : null;
+    if (result && !result.collision && (!row || row.reviewers.length === 0)) {
+      problems.push(`specs/project.md:${result.line}: ${doc.path} is a current architecture doc, but its Owners row (\`${result.pattern}\`) has no reviewers; give it reviewers (such as @org/architects), so a person approves each change to the design`);
+    }
+  }
+  if (project.architecture?.folder) {
+    const sample = `${project.architecture.folder}/overview.md`;
+    const result = resolveOwner(sample, project.owners);
+    const row = result && !result.collision ? project.owners.find((candidate) => candidate.line === result.line) : null;
+    if (result && !result.collision && (!row || row.reviewers.length === 0)) {
+      problems.push(`specs/project.md:${result.line}: ${project.architecture.folder}/ holds the architecture docs, but its Owners row (\`${result.pattern}\`) has no reviewers; give it reviewers (such as @org/architects), so a person approves each change to the design`);
     }
   }
   for (const rule of RULE_FILES) {

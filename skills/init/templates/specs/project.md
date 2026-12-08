@@ -81,6 +81,24 @@ for that type; the `security-reviewer` drafts it and a person signs it
 off. Infrastructure code that opens a resource to the internet fails the
 gate in an internal path. Leave the table empty to turn this off.
 
+## Architecture
+- Folder: `{{architectureFolder}}`
+- Decision records: `{{decisionsFolder}}`
+
+| Doc | Covers | Status |
+|---|---|---|
+{{architectureRows}}
+
+Design docs agents read and keep up to date. Every `.md` in the folder is
+**current**: it describes the code as it is now. Docs elsewhere are listed
+in the table. A **reference** doc is history: agents may read it for
+background, but never treat it as how the code works today, and never
+update it. When a change alters the architecture, its `design.md` names
+the docs it updates and the planner edits them with the spec, so the
+owner approves the actual text and diagrams. The architect reviews them,
+and the reviewers on the docs' Owners row approve the pull request.
+Decision records are `NNNN-title.md`, with Status Proposed or Accepted.
+
 ## Approved models
 {{approvedModels}}
 

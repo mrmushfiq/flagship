@@ -76,8 +76,11 @@ export function trace(root, project, { base, head, folder, slice: sliceName = nu
   if (sliceName && !slice) return { usage: `no slice "${sliceName}" in ${rel(root, folder)}/tasks.md` };
 
   const capabilities = new Set((change?.specs ?? []).map((spec) => path.basename(path.dirname(spec.file))));
+  // Design docs the approved design.md names are written with the spec.
+  const docs = new Set((change?.design?.architecture?.rows ?? []).map((row) => row.doc));
   const exempt = (file) =>
     (change && changeIdOf(file) === change.id) ||
+    docs.has(file) ||
     file === "specs/state.md" ||
     [...capabilities].some((capability) => file === `specs/${capability}/spec.md`);
   const allTasks = change?.tasks?.tasks ?? [];
@@ -132,6 +135,15 @@ export function trace(root, project, { base, head, folder, slice: sliceName = nu
     const elsewhere = otherTasks.filter((task) => covers(task, row.path)).map((task) => `${task.id} (slice ${task.slice})`);
     if (elsewhere.length > 0) findings.push(`${row.path}: belongs to ${elsewhere.join(", ")}, not to slice ${slice.name}`);
     else findings.push(`${row.path}: no task in tasks.md lists it (scope creep); add it to a task and get the owner's yes, or take it out`);
+  }
+
+  // A doc change the owner approved must reach the pull request. A slice's
+  // pull request is exempt: the docs came with the spec commit.
+  if (!slice) {
+    const touched = new Set(files.map((file) => file.path));
+    for (const doc of docs) {
+      if (!touched.has(doc)) findings.push(`${doc}: design.md's Architecture section says this change updates it, but the pull request doesn't change it; commit the approved doc change with the spec`);
+    }
   }
 
   // Requirements and their tests.

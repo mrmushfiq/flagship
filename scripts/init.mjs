@@ -168,6 +168,7 @@ function detect(root) {
   };
 
   const branches = detectBranches(root);
+  const architecture = detectArchitecture(root, files);
   return {
     root,
     packageManager,
@@ -204,8 +205,44 @@ function detect(root) {
       ruleReviewers: [],
       sensitive: { patient: null, allowed: [], dataFiles: DEFAULT_DATA_FILES },
       approvedModels: [],
+      architecture,
     },
   };
+}
+
+const DECISION_DIRS = ["docs/decisions", "docs/adr", "docs/adrs", "doc/adr", "adr", "docs/architecture/decisions"];
+const DESIGN_DOC = /(^|\/)(architecture|design|arch)[^/]*\.md$|^(docs?|doc)\/(architecture|design|arch)\//i;
+
+/**
+ * Design docs already in the repo, to register in place: the usual names
+ * and folders, and any Markdown file with a mermaid diagram. Docs in the
+ * folder are current; docs elsewhere start as reference, and the skill
+ * asks the owner which are current. An empty repo gets a starter overview.
+ */
+function detectArchitecture(root, files) {
+  const folder = "docs/architecture";
+  const decisions = DECISION_DIRS.find((dir) => files.some((file) => file.startsWith(`${dir}/`))) ?? "docs/decisions";
+  const skip = (file) => /^(specs|node_modules|\.github|\.claude|\.flagship|\.agents|\.codex)\//.test(file) || /(^|\/)(CHANGELOG|README|CONTRIBUTING|LICENSE|AGENTS|CLAUDE)\.md$/i.test(file);
+  const markdown = files.filter((file) => file.endsWith(".md") && !skip(file) && !file.startsWith(`${decisions}/`));
+  const hasMermaid = (file) => {
+    try {
+      const full = path.join(root, file);
+      return statSync(full).size < 1024 * 1024 && /^```mermaid\b/m.test(readFileSync(full, "utf8"));
+    } catch {
+      return false;
+    }
+  };
+  const found = markdown.filter((file) => DESIGN_DOC.test(file) || hasMermaid(file));
+  const title = (file) => {
+    try {
+      return readFileSync(path.join(root, file), "utf8").match(/^# (.+)$/m)?.[1].trim() ?? "";
+    } catch {
+      return "";
+    }
+  };
+  const docs = found.filter((file) => !file.startsWith(`${folder}/`)).map((file) => ({ path: file, covers: title(file), status: "reference" }));
+  const inFolder = found.filter((file) => file.startsWith(`${folder}/`));
+  return { folder, decisions, docs, reviewers: [], overview: found.length === 0, found: inFolder };
 }
 
 function detectHighImpact({ files, isDir, dataDirs, infraPatterns, rows }) {
@@ -397,6 +434,7 @@ function write(root, answers, { dryRun }) {
       base,
       protectedList: protectedBranches.map((name) => `\`${name}\``).join(", ").replace(/, ([^,]+)$/, " or $1"),
       secretFiles: `${secretFiles} or any other \`.env*\` file except \`.env.example\``,
+      architectureFolder: architectureAnswers(answers).folder,
       ownerOnlyLine: (answers.ownerOnly ?? []).length > 0 ? `- Owner-only commands, never run by an agent: ${answers.ownerOnly.map((c) => `\`${c}\``).join(", ")}.` : "",
     }).replace(/\n{3,}/g, "\n\n"),
   );
@@ -412,6 +450,7 @@ function write(root, answers, { dryRun }) {
   }
 
   const profile = answers.profile ?? "standard";
+  const architecture = architectureAnswers(answers);
   writeNew("specs/README.md", fill("specs/README.md", { capabilities: list(answers.capabilities, "none yet") }));
   writeNew(
     "specs/project.md",
@@ -435,6 +474,9 @@ function write(root, answers, { dryRun }) {
       approvedModels: bulletList(answers.approvedModels, "(none: any model)"),
       deploymentRows: (answers.deployment ?? []).map((row) => `| ${row.paths.map((p) => `\`${p}\``).join(", ")} | \`${row.type}\` |`).join("\n"),
       securityAreas: (answers.securityAreas ?? DEFAULT_SECURITY_AREAS).join(", "),
+      architectureFolder: architecture.folder,
+      decisionsFolder: architecture.decisions,
+      architectureRows: architecture.docs.map((doc) => `| \`${doc.path}\` | ${doc.covers ?? ""} | ${doc.status} |`).join("\n"),
       roleNotes:
         Object.entries(answers.roleNotes ?? {})
           .map(([role, notes]) => `### ${role}\n${notes.map((note) => `- ${note}`).join("\n")}`)
@@ -465,6 +507,12 @@ function write(root, answers, { dryRun }) {
     writeNew(`specs/_templates/${name}`, fill(`specs/_templates/${name}`, {}));
   }
   writeNew("specs/recipes/README.md", fill("specs/recipes/README.md", {}));
+  // A repo with no design docs starts with an overview to fill in; one
+  // with docs keeps them where they are.
+  if (architecture.overview && !listFiles(root).some((file) => file.startsWith(`${architecture.folder}/`) && file.endsWith(".md"))) {
+    writeNew(`${architecture.folder}/overview.md`, fill("docs/architecture/overview.md", { project: answers.project, date, decisionsFolder: architecture.decisions }), { onlyIfMissing: true });
+  }
+  writeNew(`${architecture.decisions}/README.md`, fill("docs/decisions/README.md", {}), { onlyIfMissing: true });
   writeNew("specs/changes/archive/.gitkeep", "");
   const evidenceRows = [commands.typecheck, commands.lint, commands.unit, commands.build, commands.browser]
     .filter(Boolean)
@@ -524,6 +572,43 @@ function protectedList(answers) {
  * person's approval.
  */
 function ownerRows(answers, profile) {
+  return withArchitectureRows(ruleRows(answers, profile), answers, profile);
+}
+
+/** The architecture answers, with defaults: the folder, the decisions folder, docs to register, reviewers. */
+function architectureAnswers(answers) {
+  const given = answers.architecture ?? {};
+  const docs = (given.docs ?? []).filter((doc) => doc && doc.path);
+  return {
+    folder: (given.folder ?? "docs/architecture").replace(/\/+$/, ""),
+    decisions: (given.decisions ?? "docs/decisions").replace(/\/+$/, ""),
+    docs,
+    reviewers: given.reviewers ?? [],
+    overview: given.overview ?? !docs.some((doc) => doc.status === "current"),
+  };
+}
+
+/**
+ * The architecture folder and the decision records get rows of their own,
+ * so they are owned even before they exist. With architecture reviewers
+ * (in the regulated profile, the rule reviewers when none are named), so
+ * does each current doc elsewhere.
+ */
+function withArchitectureRows(rows, answers, profile) {
+  const architecture = architectureAnswers(answers);
+  const reviewers = architecture.reviewers.length > 0 ? architecture.reviewers : profile === "regulated" ? answers.ruleReviewers ?? [] : [];
+  const patterns = [`${architecture.folder}/**`, `${architecture.decisions}/**`];
+  if (reviewers.length > 0) patterns.push(...architecture.docs.filter((doc) => doc.status === "current" && !doc.path.startsWith(`${architecture.folder}/`)).map((doc) => doc.path));
+  const out = [...rows];
+  for (const pattern of patterns) {
+    const existing = out.find((row) => row.patterns.length === 1 && row.patterns[0] === pattern);
+    if (existing) continue;
+    out.push({ patterns: [pattern], owner: "planner", kind: "docs", reviewers });
+  }
+  return out;
+}
+
+function ruleRows(answers, profile) {
   let rows = answers.owners.map((row) => ({ ...row, reviewers: row.reviewers ?? [] }));
   const ruleReviewers = answers.ruleReviewers ?? [];
   if (profile !== "regulated" && ruleReviewers.length === 0) return rows;
@@ -605,6 +690,10 @@ function validate(answers) {
   }
   for (const area of answers.areaRules ?? []) {
     if (!area.folder || !Array.isArray(area.rules) || area.rules.length === 0) problems.push(`answers: areaRules entries need a folder and rules`);
+  }
+  for (const doc of answers.architecture?.docs ?? []) {
+    if (!doc?.path) problems.push("answers: architecture docs need a path");
+    else if (!["current", "reference"].includes(doc.status)) problems.push(`answers: architecture doc ${doc.path}: status "${doc.status}" must be current or reference`);
   }
   return problems;
 }

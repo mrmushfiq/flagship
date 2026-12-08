@@ -258,6 +258,7 @@ function parseDesign(text) {
   const exceptions = section(text, "Ownership exceptions");
   const contracts = section(text, "Contracts") ?? section(text, "Contract");
   const threat = section(text, "Threat model");
+  const architecture = section(text, "Architecture");
   const planRows = plan ? table(plan.lines, plan.firstLine)?.rows ?? [] : [];
   return {
     constitution,
@@ -299,8 +300,20 @@ function parseDesign(text) {
           })),
         }
       : null,
+    // "No change.", or | Doc | Change |: the design docs and decision
+    // records this change edits, with the spec.
+    architecture: architecture ? parseArchitectureSection(architecture) : null,
     lineCount: lines.length,
   };
+}
+
+function parseArchitectureSection(found) {
+  const lines = uncomment(found.lines);
+  const rows = (table(lines, found.firstLine)?.rows ?? [])
+    .map((row) => ({ doc: codeSpans(row.cells[0] ?? "")[0] ?? unquote(row.cells[0] ?? ""), change: (row.cells[1] ?? "").trim(), line: row.line }))
+    .filter((row) => row.doc && !/[<>]/.test(row.doc));
+  const prose = lines.filter((line) => !line.trim().startsWith("|")).join("\n").trim();
+  return { line: found.startLine, noChange: rows.length === 0 && /^no change\b/i.test(prose), rows };
 }
 
 /** Lines with HTML comments blanked, so line numbers still match. */

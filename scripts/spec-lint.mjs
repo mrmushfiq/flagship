@@ -9,7 +9,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES, regulatedProblems, deploymentOf, checklistItems, CHECKLISTS } from "./lib/project.mjs";
+import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES, regulatedProblems, deploymentOf, checklistItems, CHECKLISTS, architectureProblems, docStatus } from "./lib/project.mjs";
 import { loadChange, sliceDependencies } from "./lib/change.mjs";
 import { modelTableProblems, approvedModelProblems } from "./lib/models.mjs";
 import { settingsDrift } from "./lib/settings.mjs";
@@ -100,6 +100,9 @@ function checkChange(root, folder, { draft = false } = {}) {
     checkTasks(change, requirements, project, proposal, tasksFile, at);
     if (change.tasks.slices.length > 0) checkSlices(change, tasksFile, path.join(folder, "design.md"), at);
   }
+
+  // Architecture: considered, and only real design docs listed.
+  if (change.design && project.architecture.present) checkArchitecture(root, change, project, path.join(folder, "design.md"), at, { draft });
 
   // Threat model
   if (change.tasks) checkThreatModel(root, change, project, proposal, path.join(folder, "design.md"), at);
@@ -297,6 +300,32 @@ function checkThreatModel(root, change, project, proposal, designFile, at) {
   }
 }
 
+/**
+ * design.md says "No change." or lists the design docs it updates: current
+ * docs, new docs in the architecture folder, or new decision records. The
+ * planner edits them with the spec, so outside a draft they exist.
+ */
+function checkArchitecture(root, change, project, designFile, at, { draft }) {
+  const arch = change.design.architecture;
+  if (!arch) {
+    at(designFile, null, 'no "## Architecture" section: write "No change." or list the design docs this change updates (see specs/_templates/design.md)');
+    return;
+  }
+  if (!arch.noChange && arch.rows.length === 0) {
+    at(designFile, arch.line, '"## Architecture" says neither "No change." nor which design docs this change updates');
+    return;
+  }
+  const decisions = project.architecture.decisions;
+  for (const row of arch.rows) {
+    const status = docStatus(root, project, row.doc);
+    if (status === "reference") at(designFile, row.line, `${row.doc} is a reference doc (history only): don't update it; describe the change in a current doc, or a new one in ${project.architecture.folder ?? "the architecture folder"}/`);
+    else if (status === "decision") {
+      if (!new RegExp(`^${decisions.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/\\d{4}-[a-z0-9-]+\\.md$`).test(row.doc)) at(designFile, row.line, `${row.doc}: a decision record is named ${decisions}/NNNN-title.md, numbered after the last one`);
+    } else if (status === null) at(designFile, row.line, `${row.doc} isn't a design doc under "## Architecture" in specs/project.md: put it in ${project.architecture.folder ?? "the architecture folder"}/, or register it there first (a rule change)`);
+    if (!draft && status !== "reference" && !existsSync(path.join(root, row.doc))) at(designFile, row.line, `${row.doc} doesn't exist: the planner writes the doc change with the spec, so the owner approves the actual text`);
+  }
+}
+
 function checkDesign(change, constitution, root, designFile, at, findings) {
   const { design } = change;
   if (!design.constitution) {
@@ -332,6 +361,7 @@ function checkRepo(root) {
   findings.push(...approvedModelProblems(project).problems);
   findings.push(...loadConstitution(root).problems);
   findings.push(...loadState(root).problems);
+  findings.push(...architectureProblems(root, project));
   if (project.owners.length > 0) {
     for (const file of listFiles(root)) {
       const result = resolveOwner(file, project.owners);

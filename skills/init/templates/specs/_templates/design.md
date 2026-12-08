@@ -24,6 +24,28 @@ this change only. Delete the section otherwise.>
 <Types, data shapes or routes shared between roles, and who owns each.
 "None" if the change is one role.>
 
+## Architecture
+
+<Does this change alter the architecture? It does when it adds, removes
+or splits a component or service; adds an external integration or a new
+runtime dependency; changes how data moves between components or where
+it is stored; changes where something runs or what it is exposed to; or
+changes a public contract (an API, an event, a file format).
+
+If none applies, write "No change." and nothing else.
+
+Otherwise list each design doc this change updates (a current doc from
+"## Architecture" in specs/project.md, or a new one in its folder) and
+each decision record it adds. The planner edits those files in the same
+step, so the owner approves the actual text and diagram with the spec;
+they are committed with the spec and land in the same pull request as
+the code. Never list a reference doc.>
+
+| Doc | Change |
+|---|---|
+| `docs/architecture/overview.md` | <what changes, such as "adds the export worker to the component diagram"> |
+| `docs/decisions/0004-<title>.md` | <new decision: what it decides> |
+
 ## Research
 
 <Facts the design relies on that came from outside the repo: framework

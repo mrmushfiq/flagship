@@ -16,6 +16,8 @@
 .agents/skills/flagship-init/templates/AGENTS.md.tmpl
 .agents/skills/flagship-init/templates/CLAUDE.md.tmpl
 .agents/skills/flagship-init/templates/area-AGENTS.md.tmpl
+.agents/skills/flagship-init/templates/docs/architecture/overview.md
+.agents/skills/flagship-init/templates/docs/decisions/README.md
 .agents/skills/flagship-init/templates/packs/hipaa-security.md
 .agents/skills/flagship-init/templates/packs/soc2-change.md
 .agents/skills/flagship-init/templates/specs/README.md
@@ -40,6 +42,7 @@
 .agents/skills/flagship-next/SKILL.md
 .agents/skills/flagship-propose/SKILL.md
 .agents/skills/flagship-recipe/SKILL.md
+.flagship/scripts/arch.mjs
 .flagship/scripts/branches.mjs
 .flagship/scripts/build-copilot.mjs
 .flagship/scripts/check-copy.mjs
