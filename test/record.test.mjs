@@ -24,7 +24,7 @@ test("record: rows are appended to a table under a header that says append-only"
   rec(dir, "--event", "note", "--detail", "a | b", "--who", "@owner");
   const text = readFileSync(path.join(dir, "record.md"), "utf8");
   assert.match(text, /Append-only/);
-  assert.match(text, /\| \d{4}-\d{2}-\d{2} \d{2}:\d{2} \| @owner \| approved \| spec, tier 2 \|  \|/);
+  assert.match(text, /\| \d{4}-\d{2}-\d{2} \d{2}:\d{2} \| @owner \| approved \| spec, tier 2 fp:[0-9a-f]{12} \|  \|/);
   assert.match(text, /a \\\| b/);
 });
 
@@ -117,4 +117,33 @@ test("record: an approval needs a named person", () => {
   const result = rec(dir, "--event", "approved", "--detail", "spec", "--who", "unknown");
   assert.equal(result.code, 2);
   assert.match(result.stderr, /an approval names a person/);
+});
+
+test("record: a spec approval carries the spec's fingerprint; an edit after it fails the check", () => {
+  const root = gitFixture("spec-repo");
+  const dir = path.join(root, CHANGE);
+  const head = git(root, ["rev-parse", "HEAD"]).trim();
+  const result = rec(dir, "--event", "approved", "--detail", "spec, tier 2", "--who", "@owner");
+  assert.match(result.stdout, /spec fingerprint [0-9a-f]{12}/);
+  assert.match(readFileSync(path.join(dir, "record.md"), "utf8"), /\| approved \| spec, tier 2 fp:[0-9a-f]{12} \|/);
+  rec(dir, "--event", "built", "--detail", "sonnet", "--who", "agent:backend-engineer", "--commit", head);
+  rec(dir, "--event", "built", "--detail", "sonnet", "--who", "agent:frontend-engineer", "--commit", head);
+
+  // Ticking tasks, the Status line and the record don't count as edits.
+  const tasks = path.join(dir, "tasks.md");
+  writeFileSync(tasks, readFileSync(tasks, "utf8").replace("- [ ] T001", "- [x] T001"));
+  const proposal = path.join(dir, "proposal.md");
+  writeFileSync(proposal, readFileSync(proposal, "utf8").replace(/\*\*Status:\*\*.*/, "**Status:** Approved 2026-12-07 by owner"));
+  assert.equal(rec(dir, "--check").code, 0, rec(dir, "--check").stdout);
+
+  // Changing a requirement does.
+  const spec = path.join(dir, "specs/tasks/spec.md");
+  writeFileSync(spec, readFileSync(spec, "utf8").replace("SHALL", "SHALL also"));
+  const changed = rec(dir, "--check");
+  assert.equal(changed.code, 1);
+  assert.match(changed.stdout, /the spec changed after @owner approved it \(fingerprint [0-9a-f]{12} then, [0-9a-f]{12} now\)/);
+
+  // A new approval covers the edited spec.
+  rec(dir, "--event", "approved", "--detail", "spec, tier 2 (requirement R1 reworded)", "--who", "@owner");
+  assert.equal(rec(dir, "--check").code, 0);
 });

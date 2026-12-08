@@ -10,7 +10,7 @@
 //
 // Checks, in order: the repo self-check; CODEOWNERS matches the Reviewers
 // in specs/project.md; the sensitive-data scan of the added lines; the
-// change's spec is approved; spec-lint on the change folder; the audit
+// change's spec is approved (and, with an audit record, unchanged since); spec-lint on the change folder; the audit
 // record (required in the regulated profile, or when the change has one);
 // check-copy when it has copy.md; and the trace (every changed file has an
 // owner and a task, every requirement a test). A pull request with no
@@ -26,7 +26,7 @@ import { loadChange, changeIdOf } from "./lib/change.mjs";
 import { git, refExists, changedFiles } from "./lib/git.mjs";
 import { trace, packet as tracePacket, defaultBase, findChangeFolder } from "./trace.mjs";
 import { scan, report as scanReport } from "./scan.mjs";
-import { checkRecord, recordName } from "./record.mjs";
+import { checkRecord, recordName, fingerprintProblem } from "./record.mjs";
 import { addedLines } from "./lib/git.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -113,17 +113,20 @@ export function gate(root, project, { base, head, headRef }) {
   } else {
     const status = change.proposal?.status ?? "";
     const approved = /^(Approved|Merged)\b/i.test(status);
+    // With a record, the approval row carries the spec's fingerprint: an
+    // edit after approval fails here even if Status still says Approved.
+    const changed = approved ? fingerprintProblem(root, folder) : null;
     add(
       "Spec approved",
-      approved ? "pass" : "fail",
-      `${rel(root, folder)}/proposal.md: Status: ${status || "(none)"}`,
-      "The owner reads the spec and approves it (`/flagship:propose` or `/flagship:apply` asks), which sets `**Status:** Approved <date> by owner`. Any edit after approval sets it back to Draft.",
+      approved && !changed ? "pass" : "fail",
+      [`${rel(root, folder)}/proposal.md: Status: ${status || "(none)"}`, changed].filter(Boolean).join("\n"),
+      "The owner reads the spec and approves it (`/flagship:propose` or `/flagship:apply` asks), which sets `**Status:** Approved <date> by owner` and records the approval with the spec's fingerprint. Any edit to the spec after approval needs a new approval.",
     );
     const lint = script("spec-lint.mjs", [folder, "--root", root]);
     add("Spec lint", lint.code === 0 ? "pass" : "fail", lint.output, "Fix each finding in the change folder; the owner approves the spec again if its meaning changed.");
     const hasRecord = existsSync(path.join(folder, "record.md")) || (slice && existsSync(path.join(folder, recordName(slice))));
     if (project.profile === "regulated" || hasRecord) {
-      const problems = checkRecord(root, folder, { base, head, slice });
+      const problems = checkRecord(root, folder, { base, head, slice, fingerprint: false });
       add(
         "Audit record",
         problems.length === 0 ? "pass" : "fail",

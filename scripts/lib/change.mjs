@@ -2,6 +2,7 @@
 // design.md, tasks.md and copy.md.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { section, table, tables, codeSpans, unquote } from "./markdown.mjs";
 
@@ -25,6 +26,32 @@ export function loadChange(folder) {
     copy: copyText === null ? null : parseCopy(copyText),
     markdownFiles: listMarkdown(folder),
   };
+}
+
+/**
+ * A short fingerprint of what the owner approves: every Markdown file in
+ * the change folder. It leaves out what legitimately changes after the
+ * approval: the audit record (record*.md), the Status line in
+ * proposal.md, the ticks in tasks.md, and the Threat model section of
+ * design.md (the security reviewer updates it as findings are fixed; the
+ * area's reviewers sign it off on the pull request). It survives the move
+ * into the archive and a squash merge.
+ */
+export function specFingerprint(folder) {
+  const hash = createHash("sha256");
+  const files = listMarkdown(folder)
+    .map((file) => path.relative(folder, file).split(path.sep).join("/"))
+    .filter((name) => !/^record(-[a-z0-9-]+)?\.md$/.test(name))
+    .sort();
+  for (const name of files) {
+    let text = readFileSync(path.join(folder, name), "utf8").replace(/\r\n/g, "\n");
+    if (name === "proposal.md") text = text.split("\n").filter((line) => !line.includes("**Status:**")).join("\n");
+    if (name === "tasks.md") text = text.replace(/^(\s*- )\[[xX]\]/gm, "$1[ ]");
+    if (name === "design.md") text = text.replace(/^## Threat model[ \t]*\n[\s\S]*?(?=^## |(?![\s\S]))/m, "");
+    text = text.split("\n").map((line) => line.trimEnd()).join("\n").trim();
+    hash.update(`${name}\n${text}\n\0`);
+  }
+  return hash.digest("hex").slice(0, 12);
 }
 
 /** The change id a repo path belongs to, open or archived, or null. */

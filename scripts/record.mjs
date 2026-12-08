@@ -16,6 +16,8 @@
 //       every commit named in the record part of the pull request.
 //
 // Events: approved, built, check, review, finding, fixed, waived, note.
+//   approved "spec, tier 2": the script adds the spec's fingerprint
+//            (fp:<12 hex>), so the gate can tell if the spec changed since
 //   finding  Detail starts with an id: "F1 [blocking] code-reviewer: ..."
 //   fixed    Detail starts with the finding id: "F1"
 //   waived   "F2: <reason>", by a person
@@ -26,7 +28,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { projectRoot, loadProject, rel, BUILDERS } from "./lib/project.mjs";
-import { loadChange, changeIdOf } from "./lib/change.mjs";
+import { loadChange, changeIdOf, specFingerprint } from "./lib/change.mjs";
 import { table } from "./lib/markdown.mjs";
 import { git, refExists, isAncestor } from "./lib/git.mjs";
 
@@ -68,12 +70,13 @@ function main(argv) {
     return problems.length > 0 ? 1 : 0;
   }
   if (!event || !EVENTS.includes(event) || !detail) return usage();
-  const row = { when: new Date().toISOString().slice(0, 16).replace("T", " "), who: who && who !== "me" ? who : me(root), event, detail, commit: commit ?? "" };
+  const fp = event === "approved" && isSpecApproval(detail) && !/\bfp:/.test(detail) ? ` fp:${specFingerprint(folder)}` : "";
+  const row = { when: new Date().toISOString().slice(0, 16).replace("T", " "), who: who && who !== "me" ? who : me(root), event, detail: detail + fp, commit: commit ?? "" };
   const problem = rowProblem(row);
   if (problem) return fail(problem);
   const name = recordName(slice);
   append(folder, row, name);
-  console.log(`Recorded in ${rel(root, folder)}/${name}: ${row.event} by ${row.who}.`);
+  console.log(`Recorded in ${rel(root, folder)}/${name}: ${row.event} by ${row.who}${fp ? ` (spec fingerprint ${fp.trim().slice(3)})` : ""}.`);
   return 0;
 }
 
@@ -113,6 +116,26 @@ function rowProblem(row) {
 }
 
 const isAgent = (who) => /^agent:/.test(who);
+const isSpecApproval = (detail) => /^spec\b/i.test(detail.trim());
+
+/**
+ * Whether the spec is still the one the owner approved: the newest spec
+ * approval by a person must carry the fingerprint the folder has now.
+ * Returns a problem, or null.
+ */
+export function fingerprintProblem(root, folder, rows = null) {
+  const file = path.join(folder, "record.md");
+  if (!rows && !existsSync(file)) return null;
+  const all = rows ?? readRecord(readFileSync(file, "utf8"));
+  const approval = all.filter((row) => row.event === "approved" && !isAgent(row.who) && isSpecApproval(row.detail)).at(-1);
+  if (!approval) return null;
+  const where = `${rel(root, folder)}/record.md:${approval.line}`;
+  const recorded = approval.detail.match(/\bfp:([0-9a-f]{12})\b/)?.[1];
+  if (!recorded) return `${where}: the spec approval has no fingerprint (fp:...); record the approval with record.mjs, which adds it`;
+  const now = specFingerprint(folder);
+  if (recorded !== now) return `${where}: the spec changed after ${approval.who} approved it (fingerprint ${recorded} then, ${now} now). The owner reads it again and approves it, which records a new approval; until then Status is Draft`;
+  return null;
+}
 
 export function readRecord(text) {
   return (table(text.split("\n"), 1)?.rows ?? []).map((row) => ({
@@ -130,7 +153,7 @@ export function readRecord(text) {
  * approval) and its own record-<slice>.md; the final pull request of a
  * sliced change, and any unsliced one, for every record file.
  */
-export function checkRecord(root, folder, { base = null, head = "HEAD", slice = null } = {}) {
+export function checkRecord(root, folder, { base = null, head = "HEAD", slice = null, fingerprint = true } = {}) {
   const change = loadChange(folder);
   const slices = change.tasks?.slices ?? [];
   const names = ["record.md", ...(slice ? [recordName(slice)] : slices.map((item) => recordName(item.name)))];
@@ -172,6 +195,10 @@ export function checkRecord(root, folder, { base = null, head = "HEAD", slice = 
   }
   const main = `${rel(root, folder)}/record.md`;
   if (!rows.some((row) => row.event === "approved" && !isAgent(row.who))) problems.push(`${main}: no approval by a person ("approved", by @login)`);
+  if (fingerprint) {
+    const changed = fingerprintProblem(root, folder, rows.filter((row) => row.where === main));
+    if (changed) problems.push(changed);
+  }
 
   const tasks = (change.tasks?.tasks ?? []).filter((task) => !slice || task.slice === slice);
   for (const role of new Set(tasks.filter((task) => BUILDERS.includes(task.role)).map((task) => task.role))) {
