@@ -15,9 +15,12 @@
 //       finding fixed or waived (a waiver by a person, with a reason), and
 //       every commit named in the record part of the pull request.
 //
-// Events: approved, built, check, review, finding, fixed, waived, note.
+// Events: approved, opened, built, check, review, finding, fixed, waived, note.
 //   approved "spec, tier 2": the script adds the spec's fingerprint
 //            (fp:<12 hex>), so the gate can tell if the spec changed since
+//   opened   "#42 into dev": the pull request, so a later check can find
+//            its commits after a squash merge (GitHub keeps them under
+//            refs/pull/42/head)
 //   finding  Detail starts with an id: "F1 [blocking] code-reviewer: ..."
 //   fixed    Detail starts with the finding id: "F1"
 //   waived   "F2: <reason>", by a person
@@ -32,7 +35,7 @@ import { loadChange, changeIdOf, specFingerprint } from "./lib/change.mjs";
 import { table } from "./lib/markdown.mjs";
 import { git, refExists, isAncestor } from "./lib/git.mjs";
 
-export const EVENTS = ["approved", "built", "check", "review", "finding", "fixed", "waived", "note"];
+export const EVENTS = ["approved", "opened", "built", "check", "review", "finding", "fixed", "waived", "note"];
 const USAGE =
   'usage: record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>] | <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]';
 const HEADER = [
@@ -112,6 +115,7 @@ function rowProblem(row) {
   if (row.event === "waived" && !/^F\d+\s*:\s*\S/.test(row.detail)) return 'a waiver names the finding and a reason: --detail "F2: <reason>"';
   if (["finding", "fixed"].includes(row.event) && !/^F\d+\b/.test(row.detail)) return `--detail for ${row.event} starts with the finding id (F1, F2, ...)`;
   if (row.event === "built" && !/^agent:[a-z-]+/.test(row.who)) return "built is an agent's row: --who agent:<role>";
+  if (row.event === "opened" && !/^#\d+\b/.test(row.detail)) return 'opened names the pull request: --detail "#42 into <target>"';
   return null;
 }
 
@@ -211,11 +215,30 @@ export function checkRecord(root, folder, { base = null, head = "HEAD", slice = 
     const resolved = sameFile.some((item) => ["fixed", "waived"].includes(item.event) && new RegExp(`^${id}\\b`).test(item.detail));
     if (!resolved) problems.push(`${row.where}: finding ${id} is neither fixed nor waived; the owner decides which`);
   }
+  // A squash merge drops the branch's commits from history; GitHub keeps
+  // them under the pull request's own ref, which the opened rows name.
+  const pullRequests = (where) => rows.filter((item) => item.event === "opened" && (item.where === where || item.where === main)).map((item) => item.detail.match(/^#(\d+)/)[1]);
   for (const row of rows.filter((item) => item.commit)) {
-    if (!refExists(root, row.commit)) problems.push(`${row.where}:${row.line}: commit ${row.commit} doesn't exist`);
-    else if (!isAncestor(root, row.commit, head)) problems.push(`${row.where}:${row.line}: commit ${row.commit} isn't part of this pull request's history`);
+    if (refExists(root, row.commit) && isAncestor(root, row.commit, head)) continue;
+    if (pullRequests(row.where).some((number) => inPullRequest(root, number, row.commit))) continue;
+    const hint = pullRequests(row.where).length > 0 ? "" : ' (after a squash merge, an "opened" row naming the pull request lets the check find it)';
+    if (!refExists(root, row.commit)) problems.push(`${row.where}:${row.line}: commit ${row.commit} doesn't exist${hint}`);
+    else problems.push(`${row.where}:${row.line}: commit ${row.commit} isn't part of this pull request's history${hint}`);
   }
   return problems;
+}
+
+/** True when the commit is in pull request #number, fetching its ref from origin once. */
+function inPullRequest(root, number, commit) {
+  const ref = `refs/remotes/origin/pr/${number}`;
+  if (!refExists(root, ref)) {
+    try {
+      git(root, ["fetch", "--quiet", "--no-tags", "origin", `+refs/pull/${number}/head:${ref}`]);
+    } catch {
+      return false;
+    }
+  }
+  return refExists(root, commit) && isAncestor(root, commit, ref);
 }
 
 /** Commits in base..head that touch the change folders, oldest first. */

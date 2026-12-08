@@ -27,7 +27,9 @@ edit `record*.md` by hand. People are `--who me` (their GitHub login);
 agents are `--who agent:<role>`. Rows: `built` when a builder returns
 (detail: the model and effort the harness ran it on, as models.mjs
 resolved it or the CLI's subagent line shows, never the agent's own
-claim; commit: the branch head); `check` for the trace, the copy check
+claim; commit: the branch head); `opened` when the pull request opens
+(detail: `#<n> into <target>`, so the commits stay checkable after a
+squash merge); `check` for the trace, the copy check
 and CI; `review` for each checker's summary; `finding` for each blocking
 or should-fix finding (`F1 [blocking] code-reviewer: <one line>`);
 `fixed` when a fix round lands (`F1`, with the commit); `waived` when the

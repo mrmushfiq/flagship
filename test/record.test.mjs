@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { run, copyFixture, gitFixture, git, commit, SLICED } from "./helpers.mjs";
 
@@ -146,4 +147,35 @@ test("record: a spec approval carries the spec's fingerprint; an edit after it f
   // A new approval covers the edited spec.
   rec(dir, "--event", "approved", "--detail", "spec, tier 2 (requirement R1 reworded)", "--who", "@owner");
   assert.equal(rec(dir, "--check").code, 0);
+});
+
+test("record --check: after a squash merge, a commit is found in the pull request named by an opened row", () => {
+  const root = gitFixture("spec-repo");
+  const dir = path.join(root, CHANGE);
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  commit(root, { "src/server/export/csv.ts": "export const csv = 1;\n" });
+  const built = git(root, ["rev-parse", "HEAD"]).trim();
+
+  // GitHub keeps the pull request's commits under refs/pull/7/head.
+  const origin = mkdtempSync(path.join(tmpdir(), "flagship-origin-"));
+  git(origin, ["init", "-q", "--bare"]);
+  git(root, ["remote", "add", "origin", origin]);
+  git(root, ["push", "-q", "origin", `${built}:refs/pull/7/head`]);
+
+  rec(dir, "--event", "approved", "--detail", "spec, tier 2", "--who", "@owner");
+  rec(dir, "--event", "built", "--detail", "sonnet", "--who", "agent:backend-engineer", "--commit", built);
+  rec(dir, "--event", "built", "--detail", "sonnet", "--who", "agent:frontend-engineer", "--commit", built);
+  commit(root, {}, "record");
+  git(root, ["switch", "-q", "main"]);
+  git(root, ["merge", "-q", "--squash", "flagship/add-export-csv"]);
+  git(root, ["commit", "-qm", "Add CSV export (#7)"]);
+
+  const lost = rec(dir, "--check");
+  assert.equal(lost.code, 1);
+  assert.match(lost.stdout, new RegExp(`commit ${built} isn't part of this pull request's history \\(after a squash merge, an "opened" row`));
+
+  rec(dir, "--event", "opened", "--detail", "#7 into main", "--who", "@owner");
+  const found = rec(dir, "--check");
+  assert.equal(found.code, 0, found.stdout);
+  assert.match(rec(dir, "--event", "opened", "--detail", "pull request 7").stderr, /opened names the pull request/);
 });
