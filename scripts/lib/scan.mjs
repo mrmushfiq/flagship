@@ -6,7 +6,8 @@
 // in free text don't match. Human review covers the rest.
 //
 // Clearly fake values pass, so tests have a way to say "fake":
-//   SSN 000-00-0000 (any 000-, 666- or 9xx- number), MRN 00000,
+//   SSN 000-00-0000 (any 000-, 666- or 9xx- number), a Medicare number
+//   starting with 0 (0AA0-AA0-AA00; real ones start 1 to 9), MRN 00000,
 //   any date of birth in 1900 (1900-01-01).
 
 import { existsSync, readFileSync } from "node:fs";
@@ -85,8 +86,8 @@ export const DEFAULT_DATA_FILES = ["*.dump", "*.bak", "exports/**", "dumps/**"];
 const MODES = ["block", "warn", "off"];
 
 /**
- * The "## Sensitive data" section of specs/project.md:
- *   - Secrets: `block`              (always block; listed for clarity)
+ * The "## Sensitive data" section of specs/project.md. Secrets are always
+ * blocked, so they have no line:
  *   - Patient data: `block`         (block | warn | off; default off)
  *   - Allowed: `test/fixtures/**`   (folders of fake data, scanned never)
  *   - Data files: `*.dump`, ...     (agents never open these)
@@ -169,15 +170,15 @@ export function blockMessage(kind, { file = null, rule }) {
     return [
       `flagship guard: blocked. This looks like a real ${rule}${where}.`,
       "Do instead: read it from an environment variable or your secret store (process.env.API_KEY, AWS Secrets Manager, Azure Key Vault); never write a real key into code, tests or logs.",
-      "If it is a fake value that only looks real: put it in a folder listed under \"Sensitive data > Allowed\" in specs/project.md. Adding a folder there is its own pull request, approved by a rule-file reviewer (the Reviewers on the specs/project.md row).",
+      "If it is a fake value that only looks real: put it in a folder listed under \"Sensitive data > Allowed\" in specs/project.md. Adding a folder there is its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).",
       "If a real key was exposed: rotate it now; deleting it from the file doesn't remove it from history.",
     ].join("\n");
   }
   if (kind === "patient") {
     return [
       `flagship guard: blocked. This looks like patient data (${rule})${where}.`,
-      "Do instead: use clearly fake values, which pass the check: SSN 000-00-0000, MRN 00000, a date of birth in 1900 (1900-01-01). Never copy real records into code, fixtures, snapshots or logs.",
-      "If it is fake data that only looks real: put it in a folder listed under \"Sensitive data > Allowed\" in specs/project.md. Adding a folder there is its own pull request, approved by a rule-file reviewer (the Reviewers on the specs/project.md row).",
+      "Do instead: use clearly fake values, which pass the check: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900 (1900-01-01). Never copy real records into code, fixtures, snapshots or logs.",
+      "If it is fake data that only looks real: put it in a folder listed under \"Sensitive data > Allowed\" in specs/project.md. Adding a folder there is its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).",
       "If real patient data was written anywhere: stop and tell your privacy or security officer; it may be a reportable breach.",
     ].join("\n");
   }
@@ -185,14 +186,14 @@ export function blockMessage(kind, { file = null, rule }) {
     return [
       `flagship guard: blocked. ${file} is a data file (\"Sensitive data > Data files\" in specs/project.md); agents never open data dumps or exports.`,
       "Do instead: work from the schema, a small fake sample in an allowed folder, or a description of the data. A person opens the file if needed.",
-      "If this kind of file holds no real data: take its pattern out of \"Data files\" in specs/project.md, in its own pull request, approved by a rule-file reviewer.",
+      "If this kind of file holds no real data: take its pattern out of \"Data files\" in specs/project.md, in its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).",
     ].join("\n");
   }
   if (kind === "exposure") {
     return [
       `flagship: this makes a resource reachable from the internet (${rule})${where}, but the path is an internal app (Deployment in specs/project.md).`,
       "Do instead: keep it private: reach it over the VPN or a private endpoint, and restrict network rules to your internal ranges.",
-      "If it really must be public: it isn't an internal app any more. Change its type to public under Deployment in specs/project.md, in its own pull request a rule-file reviewer approves, and run the public checklist (specs/security/public.md).",
+      "If it really must be public: it isn't an internal app any more. Change its type to public under Deployment in specs/project.md, in its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers), and run the public checklist (specs/security/public.md).",
     ].join("\n");
   }
   throw new Error(`unknown block kind ${kind}`);

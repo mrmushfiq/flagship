@@ -94,7 +94,7 @@ function contentBlock(text, file, sensitive) {
   if (secret) return blockMessage("secret", { file, rule: secret.rule });
   const patient = findings.find((finding) => finding.kind === "patient");
   if (patient && sensitive.patient === "block") return blockMessage("patient", { file, rule: patient.rule });
-  if (patient) warn(`flagship guard: warning: this looks like patient data (${patient.rule})${file ? ` in ${file}` : ""}. Use fake values (SSN 000-00-0000, MRN 00000, a date of birth in 1900). The CI gate reports it too.`);
+  if (patient) warn(`flagship guard: warning: this looks like patient data (${patient.rule})${file ? ` in ${file}` : ""}. Use fake values (SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900). The CI gate reports it too.`);
   return null;
 }
 

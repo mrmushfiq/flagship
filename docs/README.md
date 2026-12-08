@@ -84,7 +84,7 @@ What Flagship holds to, in plain words. Each links to the detail.
 8. In the Regulated profile, every change keeps an append-only record,
    and sensitive changes get a threat model a person signs off. ([The audit record](audit-record.md), [Security review](security-review.md))
 9. Exceptions live in `specs/project.md`, never in an inline comment, and
-   each one is its own pull request approved by a rule-file reviewer. ([What blocks](blocks.md))
+   each one is its own pull request approved by whoever reviews `specs/project.md`. ([What blocks](blocks.md))
 
 The CI gate plus branch protection are the real control. The guard hook
 and settings on each laptop are early warnings: they stop most mistakes

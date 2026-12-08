@@ -192,7 +192,7 @@ questions:
    that opens an internal app to the internet.
 
 In the regulated profile, patient data scanning is set to `block`. Clearly
-fake values pass: SSN 000-00-0000, MRN 00000, a 1900 birth date. See
+fake values pass: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a 1900 birth date. See
 [sensitive-data.md](sensitive-data.md).
 
 ## 3. The dry run

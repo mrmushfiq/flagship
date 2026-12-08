@@ -50,9 +50,12 @@ Show the diff.
   `.github/agents/<role>.agent.md` for those roles. Copilot lists these
   as `<role>` beside the plugin's `flagship:<role>`; the skills launch
   `<role>` when its file exists. If none has one, it removes the ones it wrote before.
-- Vendored copies: if `.flagship/` exists, run
+- Vendored copies: if `.flagship/` exists, run the plugin's
   `export.mjs --target claude` (and `--target codex` if `.codex/agents/`
-  exists) to rewrite them with the new values.
+  exists) to rewrite them with the new values. Use the plugin's copy,
+  `${CLAUDE_PLUGIN_ROOT}/scripts/export.mjs`: the one in
+  `.flagship/scripts/` can't run, because it needs the plugin's agents
+  and skills to copy.
 
 Show what changed. Don't commit; it goes in a tier-0 pull request.
 

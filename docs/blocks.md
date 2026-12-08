@@ -26,7 +26,10 @@ The people named:
 - **A rule-file reviewer:** the Reviewers on the Owners row for a file
   that holds rules: `specs/project.md`, `specs/constitution.md`,
   `.github/CODEOWNERS`, `.github/workflows/**` and `.flagship/**`. In the
-  regulated profile these rows must have reviewers.
+  regulated profile these rows must have reviewers. In the standard
+  profile a row may have none: then GitHub asks no one in particular, and
+  your team decides who reviews. Block messages say "whoever reviews
+  specs/project.md" for this reason.
 - **A repo admin:** sets branch protection on GitHub. Without it, the
   gate and the reviewers don't stop a merge (see
   [Branch protection](branch-protection.md)).
@@ -201,7 +204,7 @@ CI gate is the backstop.
   ```text
   flagship guard: blocked. This looks like a real <rule> in <file>.
   Do instead: read it from an environment variable or your secret store (process.env.API_KEY, AWS Secrets Manager, Azure Key Vault); never write a real key into code, tests or logs.
-  If it is a fake value that only looks real: put it in a folder listed under "Sensitive data > Allowed" in specs/project.md. Adding a folder there is its own pull request, approved by a rule-file reviewer (the Reviewers on the specs/project.md row).
+  If it is a fake value that only looks real: put it in a folder listed under "Sensitive data > Allowed" in specs/project.md. Adding a folder there is its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).
   If a real key was exposed: rotate it now; deleting it from the file doesn't remove it from history.
   ```
 - **Do instead:** read the value from an environment variable or a
@@ -224,13 +227,13 @@ CI gate is the backstop.
 - **Message:**
   ```text
   flagship guard: blocked. This looks like patient data (<rule>) in <file>.
-  Do instead: use clearly fake values, which pass the check: SSN 000-00-0000, MRN 00000, a date of birth in 1900 (1900-01-01). Never copy real records into code, fixtures, snapshots or logs.
-  If it is fake data that only looks real: put it in a folder listed under "Sensitive data > Allowed" in specs/project.md. Adding a folder there is its own pull request, approved by a rule-file reviewer (the Reviewers on the specs/project.md row).
+  Do instead: use clearly fake values, which pass the check: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900 (1900-01-01). Never copy real records into code, fixtures, snapshots or logs.
+  If it is fake data that only looks real: put it in a folder listed under "Sensitive data > Allowed" in specs/project.md. Adding a folder there is its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).
   If real patient data was written anywhere: stop and tell your privacy or security officer; it may be a reportable breach.
   ```
   With `warn`, the call goes through with
   `flagship guard: warning: this looks like patient data (<rule>) ...`.
-- **Do instead:** fake values: SSN 000-00-0000, MRN 00000, a birth date
+- **Do instead:** fake values: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a birth date
   in 1900. There is no fake Medicare number that passes; keep those test
   values in an Allowed folder.
 - **Exception:** an Allowed folder for fake data, or a different Patient
@@ -250,7 +253,7 @@ CI gate is the backstop.
   ```text
   flagship guard: blocked. <path> is a data file ("Sensitive data > Data files" in specs/project.md); agents never open data dumps or exports.
   Do instead: work from the schema, a small fake sample in an allowed folder, or a description of the data. A person opens the file if needed.
-  If this kind of file holds no real data: take its pattern out of "Data files" in specs/project.md, in its own pull request, approved by a rule-file reviewer.
+  If this kind of file holds no real data: take its pattern out of "Data files" in specs/project.md, in its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).
   ```
 - **Do instead:** give the agent the schema, a small fake sample in an
   Allowed folder, or a description. A person opens the file if needed.
@@ -359,7 +362,7 @@ skipped.
   Allowed folder looks like patient data.
 - **Message:** `<file>:<line>: patient data: <rule> (<first four characters>…)`,
   then "How to fix (patient data):".
-- **Do instead:** fake values: SSN 000-00-0000, MRN 00000, a birth date
+- **Do instead:** fake values: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a birth date
   in 1900.
 - **Exception:** an Allowed folder, or the `warn` or `off` mode, in its
   own pull request changing "Sensitive data" in `specs/project.md`.
@@ -379,7 +382,7 @@ skipped.
 
   How to fix (internet exposure):
   - Do instead: keep it private: reach it over the VPN or a private endpoint, and restrict network rules to your internal ranges.
-  - If it really must be public: it isn't an internal app any more. Change its type to public under Deployment in specs/project.md, in its own pull request a rule-file reviewer approves, and run the public checklist (specs/security/public.md).
+  - If it really must be public: it isn't an internal app any more. Change its type to public under Deployment in specs/project.md, in its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers), and run the public checklist (specs/security/public.md).
   ```
 - **Do instead:** keep the resource private: VPN or a private endpoint,
   network rules limited to your internal ranges.
@@ -622,7 +625,7 @@ slicing with the spec.
 | `article <n> has no "**Checked by:**"; a principle nobody can check is a wish` / `article <n> is out of order` / `no articles` / a bad Version, Ratified or Last Amended line | Amend the constitution with `/flagship:constitution`. |
 | `no "Updated: YYYY-MM-DD" line` / `no "## Now" table` / `<n> lines; keep it near 40 (pointers, not history)` | Fix `specs/state.md`. |
 
-All of these are fixes to rule files: a rule-file reviewer approves the
+All of these are fixes to rule files: whoever reviews `specs/project.md` approves the
 pull request. The constitution also needs the owner's approval of the
 amendment.
 

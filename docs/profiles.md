@@ -56,7 +56,7 @@ birth. The three modes:
   it for the reviewer to judge. It doesn't fail.
 - `off`: patient data isn't scanned. Secrets still are.
 
-Clearly fake values pass in every mode: SSN 000-00-0000, MRN 00000, a
+Clearly fake values pass in every mode: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a
 date of birth in 1900. Folders listed under `Allowed` are never scanned.
 See [sensitive-data.md](sensitive-data.md).
 

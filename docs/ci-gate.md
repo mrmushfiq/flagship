@@ -189,7 +189,7 @@ src/server/export/csv.ts:2: secret: AWS access key (AKIA…)
 
 How to fix (secrets):
 - Do instead: read it from an environment variable or your secret store (process.env.API_KEY, AWS Secrets Manager, Azure Key Vault); never write a real key into code, tests or logs.
-- If it is a fake value that only looks real: put it in a folder listed under "Sensitive data > Allowed" in specs/project.md. Adding a folder there is its own pull request, approved by a rule-file reviewer (the Reviewers on the specs/project.md row).
+- If it is a fake value that only looks real: put it in a folder listed under "Sensitive data > Allowed" in specs/project.md. Adding a folder there is its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).
 - If a real key was exposed: rotate it now; deleting it from the file doesn't remove it from history.
 ```
 
@@ -199,7 +199,7 @@ a later commit is not enough: it stays in the branch history, so rotate it.
 **Exceptions.** Each finding names its own exception and who approves it. For
 a fake value that looks real, the exception is a folder under "Sensitive
 data > Allowed" in `specs/project.md`, added in its own pull request and
-approved by a rule-file reviewer.
+approved by whoever reviews `specs/project.md`.
 
 ### 4. Spec approved
 
@@ -331,13 +331,25 @@ db/schema.ts: high-impact (Data model), but the pull request has no change folde
 R2: the test plan names e2e/export.spec.ts, which is not in the pull request or the repo
 ```
 
-Others: `<file>: no owner in specs/project.md`, `R<n> (<name>): no test in
-the test plan`, and in a slice `<file>: belongs to T003 (slice backend), not
-to slice frontend`.
+Others: `<file>: no owner in specs/project.md`, `<file>: matches equally
+specific Owners rows (<patterns>)`, `R<n> (<name>): no test in the test
+plan`, and in a slice `<file>: belongs to T003 (slice backend), not to slice
+frontend`.
 
-**How to fix.** A requirement with no test: add the test the test plan
-names. A tier-0 pull request that touches a high-impact path needs a change
-folder: run `/flagship:propose`. Scope creep: see below.
+**How to fix.**
+
+- A requirement with no test: add the test the test plan names.
+- A tier-0 pull request that touches a high-impact path needs a change
+  folder: run `/flagship:propose`.
+- A file with no owner: add an Owners row in `specs/project.md` that covers
+  it.
+- A file that matches two equally specific Owners rows: make one row more
+  specific. `node .flagship/scripts/owners.mjs --explain <file>` shows which
+  rows match.
+- Scope creep: see below.
+
+An Owners row is a rule change, so whoever reviews `specs/project.md`
+approves it.
 
 **Exceptions.** Only through the spec: adding a file to a task is a spec
 change the owner approves.

@@ -198,7 +198,7 @@ Once protection is on, GitHub stops a merge in two cases.
   person. A review finding can be waived in the audit record, with a
   reason ([audit-record.md](audit-record.md)). Fake data that looks real
   goes in a folder under `Sensitive data > Allowed`, added in its own
-  pull request that a rule-file reviewer approves
+  pull request that whoever reviews `specs/project.md` approves
   ([sensitive-data.md](sensitive-data.md)). [blocks.md](blocks.md) lists
   every block and its route. Branch protection itself has no Flagship
   exception.

@@ -284,6 +284,7 @@ function checkThreatModel(root, change, project, proposal, designFile, at) {
       const row = marked.get(id);
       if (!row) at(designFile, model.line, `threat model doesn't mark ${id} (specs/security/${name}.md): checked, n/a or finding`);
       else if (!row.status) at(designFile, row.line, `threat model row ${id}: status must be checked, n/a or finding`);
+      else if (row.status === "n/a" && !/[a-z]{2}/i.test(row.note.replace(/^(n\/a|none|-|tbd|\.\.\.)$/i, ""))) at(designFile, row.line, `threat model row ${id}: n/a needs a reason in Note (why the item doesn't apply to this change)`);
     }
   }
 }

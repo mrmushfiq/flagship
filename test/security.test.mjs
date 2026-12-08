@@ -75,6 +75,11 @@ test("spec-lint: a tier-3 change in a security area needs a threat model marking
   writeFileSync(design, before + threatModel(ids, "maybe"));
   assert.match(run("spec-lint.mjs", [dir]).stdout, /threat model row H-01: status must be checked, n\/a or finding/);
 
+  writeFileSync(design, before + threatModel(ids).replace("| H-01 | checked | ok |", "| H-01 | n/a |  |").replace("| H-02 | checked | ok |", "| H-02 | n/a | No new storage. |"));
+  const na = run("spec-lint.mjs", [dir]).stdout;
+  assert.match(na, /threat model row H-01: n\/a needs a reason in Note/);
+  assert.doesNotMatch(na, /row H-02/, "an n/a with a reason passes");
+
   writeFileSync(design, before + threatModel(ids));
   assert.doesNotMatch(run("spec-lint.mjs", [dir]).stdout, /hreat model/);
 });

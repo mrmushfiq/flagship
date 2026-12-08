@@ -11,7 +11,7 @@ const AWS = "AKIA" + "ABCDEFGHIJKLMNOP";
 const GH = "ghp_" + "a".repeat(36);
 const SSN = ["123", "45", "6789"].join("-");
 
-const SENSITIVE = (mode, extra = "") => `\n## Sensitive data\n- Secrets: \`block\`\n- Patient data: \`${mode}\`\n- Allowed: \`test/fixtures/**\`\n${extra}`;
+const SENSITIVE = (mode, extra = "") => `\n## Sensitive data\n- Patient data: \`${mode}\`\n- Allowed: \`test/fixtures/**\`\n${extra}`;
 
 function repo(mode = "block", extra = "") {
   const root = tempRepo({ "specs/project.md": projectMd({ owners: SAMPLE_OWNERS }) + SENSITIVE(mode, extra) });
@@ -33,6 +33,8 @@ test("scan: secrets and patient data are found; fake values pass", () => {
   assert.deepEqual(kinds("DATABASE_URL=postgres://app:${DB_PASSWORD}@db:5432/app"), []);
   assert.deepEqual(kinds(`ssn: "${SSN}"`), ["social security number"]);
   assert.deepEqual(kinds('ssn: "000-00-0000"'), []);
+  assert.deepEqual(kinds(`mbi: "${["1EG4", "TE5", "MK73"].join("-")}"`), ["Medicare number (MBI)"]);
+  assert.deepEqual(kinds('mbi: "0AA0-AA0-AA00"'), [], "a Medicare number starting with 0 is fake: real ones start 1 to 9");
   assert.deepEqual(kinds('{ "mrn": "0045821" }'), ["medical record number"]);
   assert.deepEqual(kinds('{ "mrn": "00000" }'), []);
   assert.deepEqual(kinds('patient.dob = "1962-03-14"'), ["date of birth"]);
@@ -48,7 +50,7 @@ test("guard: a secret in a write is blocked, with what to do instead and who app
   assert.equal(result.code, 2);
   assert.match(result.stderr, /blocked\. This looks like a real AWS access key in src\/server\/aws\.ts/);
   assert.match(result.stderr, /Do instead: read it from an environment variable/);
-  assert.match(result.stderr, /approved by a rule-file reviewer/);
+  assert.match(result.stderr, /approved by whoever reviews specs\/project\.md/);
   assert.match(result.stderr, /rotate it now/);
 });
 
@@ -57,7 +59,7 @@ test("guard: patient data is blocked in Copilot edits and shell commands, and fa
   const blocked = copilotEdit(root, "src/server/seed.ts", `const p = { ssn: "${SSN}" };`);
   assert.equal(blocked.code, 2);
   assert.match(blocked.stderr, /looks like patient data \(social security number\)/);
-  assert.match(blocked.stderr, /SSN 000-00-0000, MRN 00000, a date of birth in 1900/);
+  assert.match(blocked.stderr, /SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900/);
   assert.equal(copilotEdit(root, "src/server/seed.ts", 'const p = { ssn: "000-00-0000", dob: "1900-01-01" };').code, 0);
   assert.equal(shell(root, `echo '${SSN}' > notes.txt`).code, 2);
 });

@@ -48,7 +48,6 @@ Every setting lives in one section of `specs/project.md`:
 
 ```markdown
 ## Sensitive data
-- Secrets: `block`
 - Patient data: `block`
 - Allowed: `test/fixtures/**`
 - Data files: `*.dump`, `*.bak`, `exports/**`, `dumps/**`
@@ -56,10 +55,12 @@ Every setting lives in one section of `specs/project.md`:
 
 | Line | Values | Default when missing |
 |---|---|---|
-| Secrets | Always `block`. The line is there for clarity; changing it has no effect. | `block` |
 | Patient data | `block`, `warn` or `off` | `off` (`/flagship:init` writes `block` in the regulated profile) |
 | Allowed | Folders of fake data, as globs in backticks | none |
 | Data files | Files agents never open, as globs in backticks | `*.dump`, `*.bak`, `exports/**`, `dumps/**` |
+
+Secrets have no line: they are always blocked, in every profile, and no
+setting turns that off.
 
 Change this section only in its own pull request. It holds rules, so a
 rule-file reviewer approves it: the Reviewers on the Owners row that
@@ -115,8 +116,8 @@ code, tests or logs.
 
 **Exception.** If the value is fake and only looks real, put it in a
 folder listed under Allowed. Adding a folder is its own pull request that
-changes "Sensitive data" in `specs/project.md`, approved by a rule-file
-reviewer. An agent never approves it.
+changes "Sensitive data" in `specs/project.md`, approved by whoever reviews
+`specs/project.md`. An agent never approves it.
 
 ### If a real secret was committed
 
@@ -149,7 +150,7 @@ Patient data rules apply when Patient data is `block` or `warn`. With
 | Rule (as shown in messages) | What it matches | Fake values that pass |
 |---|---|---|
 | social security number | `123-45-…` style: three digits, two, four, with dashes | Any number starting `000`, `666` or `9`, or with `00` in the middle or `0000` at the end, such as `000-00-0000` |
-| Medicare number (MBI) | The 11-character Medicare Beneficiary Identifier format, dashes optional | None. Keep MBI-shaped test values in an Allowed folder. |
+| Medicare number (MBI) | The 11-character Medicare Beneficiary Identifier format, dashes optional | Any value starting with `0`, such as `0AA0-AA0-AA00`. Real Medicare numbers start with 1 to 9. |
 | medical record number | A label (`MRN`, `medical record number`, `medical_record_no`, `medical record #` and similar) followed by a value with five or more digits | A value whose digits are all zero, such as `MRN 00000` |
 | date of birth | A label (`DOB`, `date of birth`, `birth_date` and similar), then `:` or `=`, then a date such as `1962-03-14` or `03/14/1962` | Any date in 1900, such as `1900-01-01` |
 
@@ -160,26 +161,26 @@ an address in free text don't match. Human review covers the rest.
 
 ```text
 flagship guard: blocked. This looks like patient data (social security number) in src/server/seed.ts.
-Do instead: use clearly fake values, which pass the check: SSN 000-00-0000, MRN 00000, a date of birth in 1900 (1900-01-01). Never copy real records into code, fixtures, snapshots or logs.
+Do instead: use clearly fake values, which pass the check: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900 (1900-01-01). Never copy real records into code, fixtures, snapshots or logs.
 ```
 
 With `warn`, the call goes through and the guard prints:
 
 ```text
-flagship guard: warning: this looks like patient data (social security number) in src/server/seed.ts. Use fake values (SSN 000-00-0000, MRN 00000, a date of birth in 1900). The CI gate reports it too.
+flagship guard: warning: this looks like patient data (social security number) in src/server/seed.ts. Use fake values (SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900). The CI gate reports it too.
 ```
 
 In the gate, `block` fails the check with a line such as
 `src/server/a.ts:3: patient data: social security number (123-…)`. `warn`
 lists it under "For the reviewer to judge" as possible patient data.
 
-**Do instead.** Use clearly fake values: SSN 000-00-0000, MRN 00000, a
+**Do instead.** Use clearly fake values: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a
 birth date in 1900. Never copy real records into code, fixtures,
 snapshots or logs.
 
 **Exception.** If the data is fake and only looks real, put it in a folder
 listed under Allowed, in its own pull request that changes "Sensitive
-data" in `specs/project.md`, approved by a rule-file reviewer. To change
+data" in `specs/project.md`, approved by whoever reviews `specs/project.md`. To change
 the mode (`block`, `warn`, `off`), the same applies.
 
 **If real patient data was written anywhere,** stop and tell your privacy
@@ -232,7 +233,7 @@ the file, a person opens it.
 
 **Exception.** If a kind of file holds no real data, take its pattern out
 of Data files, in its own pull request that changes "Sensitive data" in
-`specs/project.md`, approved by a rule-file reviewer. To add a pattern
+`specs/project.md`, approved by whoever reviews `specs/project.md`. To add a pattern
 (say, `*.sql.gz`), the same applies.
 
 ## Allowed folders for fake data
@@ -247,7 +248,7 @@ narrow. A reviewer reading a pull request that adds an Allowed folder
 should ask: will anything other than fake data ever go here?
 
 Adding a folder is its own pull request that changes "Sensitive data" in
-`specs/project.md`, approved by a rule-file reviewer.
+`specs/project.md`, approved by whoever reviews `specs/project.md`.
 
 ## Owner-only commands
 
@@ -265,8 +266,8 @@ flagship guard: "npm run db:migrate:prod" is owner-only (specs/project.md); ask 
 runs the command.
 
 **Exception.** None for agents. To change the list, open a pull request
-that changes `## Owner-only commands` in `specs/project.md`; a rule-file
-reviewer approves it. `/flagship:init` also wrote a deny rule for each
+that changes `## Owner-only commands` in `specs/project.md`; whoever reviews
+`specs/project.md` approves it. `/flagship:init` also wrote a deny rule for each
 command it was given into `.claude/settings.json`; if you take a command
 off the list, take its deny rule out of that file too.
 
@@ -314,7 +315,7 @@ another model by hand in a session.
 `/flagship:models`.
 
 **Exception.** Add the model to Approved models, in its own pull request
-that changes `specs/project.md`, approved by a rule-file reviewer. First
+that changes `specs/project.md`, approved by whoever reviews `specs/project.md`. First
 confirm that your agreements cover it.
 
 ## Related

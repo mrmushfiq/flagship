@@ -151,7 +151,7 @@ export function gate(root, project, { base, head, headRef }) {
     "Trace",
     traced.findings.length === 0 ? "pass" : "fail",
     traced.findings.join("\n") || "Every changed file has an owner and a task; every requirement has a test.",
-    "A file no task lists: take it out, or add it to a task in `tasks.md` and get the owner's yes (the spec goes back to Draft until then). A requirement with no test: add the test the test plan names.",
+    "A file no task lists: take it out, or add it to a task in `tasks.md` and get the owner's yes (the spec goes back to Draft until then). A requirement with no test: add the test the test plan names. A file with no owner: add an Owners row in `specs/project.md` that covers it. A file matching two equally specific Owners rows: make one row more specific. Either is a rule change, approved by whoever reviews `specs/project.md`.",
   );
   return { checks, trace: traced };
 }

@@ -267,6 +267,7 @@ function parseDesign(text) {
           rows: tables(uncomment(threat.lines), threat.firstLine).filter((found) => /^id$/i.test(found.headers[0] ?? "")).flatMap((found) => found.rows).map((row) => ({
             id: unquote(row.cells[0] ?? "").replace(/\*/g, ""),
             status: (row.cells[1] ?? "").trim().toLowerCase().match(/^(checked|n\/a|finding)\b/)?.[1] ?? null,
+            note: (row.cells[2] ?? "").trim(),
             line: row.line,
           })),
         }

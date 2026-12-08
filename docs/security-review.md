@@ -50,7 +50,7 @@ The types live in `## Deployment` in `specs/project.md`:
 
 `/flagship:init` asks where each app runs in the regulated profile and
 fills the table. Change it later in its own pull request; it holds rules,
-so a rule-file reviewer approves it (see [Reviewers](reviewers.md)).
+so whoever reviews `specs/project.md` approves it (see [Reviewers](reviewers.md)).
 
 ## "Security review for:" areas
 
@@ -235,7 +235,7 @@ infra/staff/main.tf:2: internet exposure in internal-cloud code: open to the int
 
 How to fix (internet exposure):
 - Do instead: keep it private: reach it over the VPN or a private endpoint, and restrict network rules to your internal ranges.
-- If it really must be public: it isn't an internal app any more. Change its type to public under Deployment in specs/project.md, in its own pull request a rule-file reviewer approves, and run the public checklist (specs/security/public.md).
+- If it really must be public: it isn't an internal app any more. Change its type to public under Deployment in specs/project.md, in its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers), and run the public checklist (specs/security/public.md).
 ```
 
 The guard does not check for exposure; only the gate does. The patterns
@@ -291,8 +291,8 @@ add one later:
    (MINOR) and writes a Sync Impact Report.
 2. The owner reviews and approves the amendment.
 3. It goes in through a tier-0 pull request, with the report in its
-   description. `specs/constitution.md` is a rule file, so a rule-file
-   reviewer approves the pull request.
+   description. `specs/constitution.md` is a rule file, so whoever reviews
+   `specs/project.md` approves the pull request.
 
 The script behind it is `packs.mjs`:
 
