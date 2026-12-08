@@ -498,6 +498,7 @@ Runs in the regulated profile, and for any change that has a
 | `R<n>: the test plan names <file>, which is not in the pull request or the repo` | Add the test the plan names. | Not needed |
 | `<file>: high-impact (<area>), but the pull request has no change folder; a tier-0 change can't touch a high-impact path` | Run `/flagship:propose` for a tier-3 change. | The owner approves the spec |
 | `<file>: belongs to <task> (slice <name>), not to slice <this slice>` | Move the file to its own slice's pull request. | Not needed |
+| `<doc>: design.md's Architecture section says this change updates it, but the pull request doesn't change it; commit the approved doc change with the spec` | Commit the doc edit approved with the spec. If it was lost, the planner writes it again. | The owner approves it again, since it is part of the spec |
 | `This pull request changes <n> change folders: <ids>.` (Spec approved) | Split the pull request: one change per pull request. A promotion from a protected branch (`dev` into `main`) is exempt. | Not needed |
 
 ---
@@ -563,6 +564,20 @@ if it doesn't apply.
 These have no exceptions. The owner approves the spec again if a fix
 changes its meaning.
 
+### Architecture
+
+Checked when `specs/project.md` has an `## Architecture` section. See
+[Design docs and architecture](architecture.md#what-is-checked).
+
+| Message | Do instead | Who approves |
+|---|---|---|
+| `no "## Architecture" section: write "No change." or list the design docs this change updates (see specs/_templates/design.md)` | The planner adds the section. | The owner, with the spec |
+| `"## Architecture" says neither "No change." nor which design docs this change updates` | Say "No change." or fill the table. | The owner, with the spec |
+| `<doc> is a reference doc (history only): don't update it; ...` | Describe the change in a current doc, or a new one in the folder. | The owner, with the spec |
+| `<doc> isn't a design doc under "## Architecture" in specs/project.md: ...` | Put the new doc in the architecture folder, or register it first in its own pull request. | Whoever reviews `specs/project.md`, for a registration |
+| `<doc>: a decision record is named <folder>/NNNN-title.md, numbered after the last one` | Rename it. | The owner, with the spec |
+| `<doc> doesn't exist: the planner writes the doc change with the spec, so the owner approves the actual text` | The planner writes it (`--draft` skips this while drafting). | The owner, with the spec |
+
 ### Slices
 
 A sliced change has more rules: each slice has an `Owner:` and a
@@ -602,6 +617,20 @@ slicing with the spec.
   reviewers bind (`node .flagship/scripts/codeowners.mjs --protection`
   prints the command; Flagship never runs it).
 
+### Design docs without reviewers (regulated)
+
+- **Trigger:** the profile is `regulated`, and the Owners row that covers
+  the architecture folder, or a current design doc, has no reviewers.
+- **Message:**
+  ``specs/project.md:<line>: <doc> is a current architecture doc, but its Owners row (`<pattern>`) has no reviewers; give it reviewers (such as @org/architects), so a person approves each change to the design``
+  or the same for `<folder>/ holds the architecture docs`.
+- **Do instead:** add reviewers to that Owners row (an `@org/architects`
+  team, say), run `node .flagship/scripts/codeowners.mjs --write`, and
+  commit both files in one pull request.
+- **Exception:** mark the doc `reference` under `## Architecture`, if it
+  no longer describes the code.
+- **Who approves:** whoever reviews `specs/project.md`.
+
 ### Approved models
 
 - **Trigger:** `## Approved models` lists models, and a role resolves to
@@ -630,6 +659,7 @@ slicing with the spec.
 | `"<x>" is not a reviewer (use @user, @org/team or an email)` | Fix the Reviewers cell. |
 | `unknown deployment type "<x>" (use internal-onprem, internal-cloud, public)` / `Deployment row has no paths` | Fix the Deployment row. |
 | `unknown profile "<x>" (use standard or regulated)` | Fix `## Profile`. |
+| `Architecture doc status "<x>" must be current or reference` / `Architecture row has no doc` / `Architecture doc <path> doesn't exist; fix the path, or take the row out` | Fix the `## Architecture` table. See [Design docs](architecture.md#change-which-docs-are-current). |
 | `unknown Models row "<x>"`, `unknown Claude model "<x>" (...)`, `unknown Claude effort "<x>" (...)`, `unknown Codex effort "<x>" (...)` | Fix the Models table, or use `/flagship:models`. |
 | `article <n> has no "**Checked by:**"; a principle nobody can check is a wish` / `article <n> is out of order` / `no articles` / a bad Version, Ratified or Last Amended line | Amend the constitution with `/flagship:constitution`. |
 | `no "Updated: YYYY-MM-DD" line` / `no "## Now" table` / `<n> lines; keep it near 40 (pointers, not history)` | Fix `specs/state.md`. |

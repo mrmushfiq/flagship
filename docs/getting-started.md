@@ -143,8 +143,15 @@ detected.
    when billing code was found. Patient data is pre-selected when
    patient folders were found, and always in the regulated profile. You
    can add areas or name high-value pages.
+   In the same round, if detection found design docs (an
+   `ARCHITECTURE.md`, a design folder, Markdown with mermaid diagrams):
+   **"Which of these describe the code as it is today?"** Ticked docs are
+   `current`: agents trust them and keep them up to date. The rest are
+   `reference`: history only. Nothing moves. With no design docs, init
+   writes a starter overview instead and doesn't ask. See
+   [Design docs and architecture](architecture.md#set-up).
 3. **Check commands and base branch.** Asked only when detection left a
-   command blank or unsure, or found a `dev` or `develop` branch (pull
+   command blank or unsure, or found a `dev`, `develop` or `development` branch (pull
    requests would then go there) or two candidates for the base branch.
    You confirm once; it isn't asked again per change.
 4. **Owner-only commands, secret files and the profile.**
@@ -173,7 +180,9 @@ questions:
 1. **Reviewers.** As above, for every high-impact area and for the rule
    files: `specs/project.md`, `specs/constitution.md`,
    `.github/CODEOWNERS`, `.github/workflows/**` and `.flagship/**`. Both
-   are required: init refuses to write without them.
+   are required: init refuses to write without them. Also who approves
+   changes to the design docs (such as `@org/architects`); if you name
+   no one, the rule-file reviewers do.
 2. **Approved models.** The models your agreements cover (a business
    associate agreement, zero data retention), or "any model". The
    recommended answer is the Claude models your organization has
@@ -243,13 +252,16 @@ answers. Then it runs the same command without `--dry-run`.
 | `CLAUDE.md` | `@AGENTS.md`, so Claude Code reads it | New, or `@AGENTS.md` added to yours |
 | `<folder>/AGENTS.md` | Rules for one high-impact folder | For each area you want rules for |
 | `specs/README.md` | The process | Always |
-| `specs/project.md` | Profile, branches, owners, high-impact areas, owner-only commands, sensitive data, deployment, approved models, copy sources, models, role notes | Always |
+| `specs/project.md` | Profile, branches, owners, high-impact areas, owner-only commands, sensitive data, deployment, architecture, approved models, copy sources, models, role notes | Always |
 | `specs/constitution.md` | Your principles, versioned | Always |
 | `specs/state.md` | Where things stand, about 40 lines | Always |
 | `specs/_templates/` | `proposal.md`, `spec.md`, `design.md`, `tasks.md`, `tasks-sliced.md`, `copy.md`, `design-ux.md` | Always |
 | `specs/recipes/README.md` | How recipes work | Always |
 | `specs/changes/archive/.gitkeep` | Where finished changes go | Always |
 | `specs/security/` | Security checklists: `README.md`, `hipaa.md`, `internal.md`, `cloud.md`, `public.md` | Regulated, or when you gave a deployment type |
+| `docs/architecture/overview.md` | A starter design doc: context diagram, components, data flow, where it runs | When the repo has no current design doc |
+| `docs/decisions/README.md` | The decision record format (in your existing ADR folder, if you have one) | When missing |
+| `.flagship/claude-deny.json` | The deny rules Flagship manages in `.claude/settings.json`, so `settings.mjs` can keep them in step | Always |
 | `.github/PULL_REQUEST_TEMPLATE.md` | The pull request template | Only if you have none |
 | `.github/workflows/flagship.yml` | The CI gate: runs on every pull request and posts the review packet as one comment | Always |
 | `.flagship/scripts/` | Copies of Flagship's scripts, which the CI gate runs | Always |

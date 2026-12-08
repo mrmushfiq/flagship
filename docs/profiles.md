@@ -34,6 +34,7 @@ The value is `standard` or `regulated`. A missing section means
 | **Patient data high-impact area** | Pre-selected when init finds patient folders | Always pre-selected |
 | **Deployment table** (where each app runs) | Empty unless you fill it | Asked in the regulated round |
 | **Approved models** | `(none: any model)` unless you list some | Asked in the regulated round |
+| **Reviewers on the design docs** | Optional | Required on the architecture folder and every current design doc; the rule-file reviewers by default. See [Design docs](architecture.md). |
 
 The rule files are `specs/project.md`, `specs/constitution.md`,
 `.github/CODEOWNERS`, `.github/workflows/**` and `.flagship/**`.

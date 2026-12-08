@@ -31,6 +31,7 @@ and whenever you're unsure who should approve something.
 | **Code owner reviewer** | A teammate or team who knows the area | Reviews and approves pull requests that touch their files on GitHub | Reviewers column of the Owners and High-impact tables in `specs/project.md`, written to `.github/CODEOWNERS` |
 | **High-impact area reviewer** | Senior engineers or a team for data, auth, infra, patient data | Approves changes inside their area; inside the area they take over from the folder's reviewers | Reviewers column of the High-impact table |
 | **Rule-file reviewer** | Tech lead, security or compliance lead | Approves any change to the rules: `specs/project.md`, `specs/constitution.md`, `.github/CODEOWNERS`, `.github/workflows/**`, `.flagship/**`. This is how every exception is granted (an Allowed folder for fake data, a new owner-only command, a change of profile). | Their own rows in the Owners table; required in the Regulated profile |
+| **Design-doc reviewer** | An architect, a tech lead, or a team such as `@org/architects` | Approves each pull request that changes a design doc or decision record | The Owners rows for the architecture folder, the decision records and each current doc; required in the Regulated profile. See [Design docs](architecture.md) |
 | **Repo admin** | Whoever administers the GitHub repo | Turns on branch protection so the gate and reviewers bind. Flagship prints the command and never runs it. | GitHub settings; see [Branch protection](branch-protection.md) |
 | **Slice assignee** | An engineer on a team | Builds one slice of a shared change with `/flagship:apply <id> --slice <name>` | `Assignee:` in a sliced `tasks.md`; see [Slicing](slicing.md) |
 | **Person who merges** | Anyone with merge rights, once the checks and approvals pass | Merges the pull request, and opens promotion pull requests (`dev` into `main`) and hotfix back-merges | GitHub |
@@ -47,16 +48,16 @@ brief and returns a result to the main session, which shows it to you.
 
 | Role | What it does | Can edit files? | Default model, effort |
 |---|---|---|---|
-| `planner` | Writes the change folder: proposal, spec, design, tasks. Returns its open questions for you. | Docs in the change folder only | Opus, medium |
+| `planner` | Writes the change folder: proposal, spec, design, tasks. When the change alters the architecture, edits the current design docs and drafts a decision record, with the spec. Returns its open questions for you. | Docs in the change folder, and the design docs its `design.md` lists; never a reference doc or an accepted decision | Opus, medium |
 | `content-writer` | Writes and fact-checks every user-facing word in `copy.md` | `copy.md` and drafts | Opus, medium |
 | `ux-designer` | Audits screens, offers directions, writes `design-ux.md`, critiques screenshots | Its design files | Opus, high |
-| `architect` | Reviews high-impact specs before approval and their pull requests after | No (read-only) | Opus, high |
+| `architect` | Reviews high-impact specs, and any spec that edits a design doc, before approval; reviews high-impact pull requests after | No (read-only) | Opus, high |
 | `security-reviewer` | Drafts the threat model for a tier-3 change in a security area: data flow, where patient data goes, attack paths, every checklist item marked. A person signs it off. | No (read-only) | Opus, high |
 | `frontend-engineer` | Builds `client` tasks, tests first; opens the pull request | Only files the Owners table gives it | Sonnet, high |
 | `backend-engineer` | Builds `server`, `data` and `infra` tasks, tests first; writes infrastructure and migrations but never applies them | Only files the Owners table gives it | Sonnet, high |
 | `qa-engineer` | Maps every requirement to a test or a named gap, adds edge-case tests | Tests only, on its own branch (`flagship/qa-<change-id>`) in its own pull request into the change's branch; never pushes to the builder's branch | Sonnet, medium |
 | `code-reviewer` | Reviews each pull request against the spec, the constitution and the packet | No (read-only) | Opus, medium |
-| `doc-sync` | After a merge, checks status docs against the code | No (read-only) | Haiku, low |
+| `doc-sync` | After a merge, checks status docs and design docs against the code (`arch.mjs`) | No (read-only) | Haiku, low |
 
 Change a role's model in the Models table of `specs/project.md` with
 `/flagship:models`. In the Regulated profile, an **Approved models**
@@ -86,11 +87,13 @@ says what to do instead and which person can approve an exception.
 | Decision | Who | How it's recorded |
 |---|---|---|
 | The tier, when it's a shortcut (0 or 1) or unclear | Owner | Clarifications in `proposal.md` |
-| The spec, its copy, model escalations, the threat model | Owner | `**Status:** Approved` in `proposal.md`; `approved` row in `record.md` |
+| The spec, its copy, model escalations, the threat model, its design doc edits and decision records | Owner | `**Status:** Approved` in `proposal.md`; `approved` row in `record.md` |
 | Adding an unplanned file to a task (scope creep) | Owner | The spec goes back to Draft and is approved again |
 | Each round of fixes | Owner | `fixed` rows in `record.md` |
 | Not fixing a finding | Owner, with a reason | `waived` row in `record.md` |
 | The pull request | Code owner reviewers (not the author) | GitHub review; required with branch protection |
+| A pull request that changes a design doc | Design-doc reviewers | GitHub review |
+| Which design docs are current | You at init; then whoever reviews `specs/project.md` | `## Architecture` in `specs/project.md` |
 | Merging | A person with merge rights | GitHub |
 | A change to `specs/project.md`, the constitution, CODEOWNERS, the workflow or `.flagship/` | Rule-file reviewer | GitHub review of its own pull request |
 | An exception (Allowed folder, profile change, approved models) | Rule-file reviewer | Same: it's a change to `specs/project.md` |

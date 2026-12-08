@@ -59,3 +59,26 @@ First version.
   and notes third-party scripts on pages. Constitution packs
   (`hipaa-security`, `soc2-change`, via `packs`) are added by `init` in
   the regulated profile and by `/flagship:constitution` on request.
+- Design docs: `## Architecture` in `specs/project.md` registers the
+  design docs (a folder of current docs, others marked current or
+  reference) and the decision records. `init` registers existing docs
+  in place, or writes a starter overview. When a change alters the
+  architecture, the planner edits the docs and drafts a decision record
+  with the spec, the architect reviews them, and the owner approves the
+  actual text; they land in the same pull request as the code.
+  `spec-lint` and the trace check it, and `arch` gives `doc-sync` a
+  light check of diagrams, named paths and "Last verified" dates.
+- The spec approval carries a fingerprint of the change folder, so the
+  gate fails a spec edited after approval.
+- With `--pr`, the gate checks each approval or waiver a pull request
+  adds against who opened and approved it on GitHub; the workflow runs
+  again on each submitted review.
+- An `opened` row names the pull request, so a record stays checkable
+  after a squash merge (through `refs/pull/<n>/head`).
+- `settings` keeps the deny rules in `.claude/settings.json` in step
+  with `specs/project.md`.
+- Behind a feature flag, the closing slice checks every slice's record.
+- `slices` reads a sliced spec from origin when it isn't in the
+  checkout.
+- The `Secrets:` line is gone from Sensitive data: secrets are always
+  blocked.

@@ -72,12 +72,19 @@ the items under Next in `specs/state.md`.
    ```text
    proposal.md          why, what changes, out of scope, tier, "Pull request into"
    specs/<capability>/spec.md   requirements (SHALL) with GIVEN/WHEN/THEN scenarios
-   design.md            approach, files and their owners, contracts, test plan,
-                        constitution check, risks
+   design.md            approach, files and their owners, contracts, architecture,
+                        test plan, constitution check, risks
    tasks.md             numbered tasks, tests first, each naming its role,
                         files and requirements
    copy.md              every user-facing word (written by the content-writer)
    ```
+
+   The planner reads the current design docs first. If the change alters
+   the architecture (a new component, a new integration, a change to how
+   data flows or where it runs, a public contract), it edits those docs
+   and their diagrams right now, and drafts a decision record. Otherwise
+   `design.md` says "Architecture: No change." See
+   [Design docs and architecture](architecture.md).
 
    If the tasks need both builders, you're asked whether to build in
    **one pull request** (recommended for one engineer) or in **slices
@@ -96,6 +103,8 @@ the items under Next in `specs/state.md`.
    the tier matches the files) and sends any finding back to whoever
    wrote that file. Then it checks what a script can't: the scenarios are
    testable and nothing contradicts the constitution or another change.
+   When the planner edited a design doc, the `architect` agent reviews
+   the edit against the code and the design, even at tier 2.
 
 ## Step 3. Approve the spec
 
@@ -104,11 +113,13 @@ the items under Next in `specs/state.md`.
 You see one screen: the tier and why, **where the pull request will go**
 ("pull request into `dev`"), what will change, every word of `copy.md`,
 the requirements, the tasks by role, any stronger model a builder will
-use, and the `spec-lint` result. Then:
+use, the architecture ("No change", or each design doc's diff and any new
+decision record), and the `spec-lint` result. Then:
 
 - **Approve and build** (recommended). `proposal.md` gets
   `**Status:** Approved <date> by owner`, the audit record gets an
-  `approved` row with your GitHub login, and building starts at once.
+  `approved` row with your GitHub login and the spec's fingerprint, any
+  new decision record becomes Accepted, and building starts at once.
 - **Change something**: the change goes back to whoever wrote that
   part, Analyze runs again, and you're asked again.
 - **Stop for now**: the change waits in `specs/state.md`.
@@ -117,8 +128,11 @@ Approving the spec covers: committing it, building, pushing
 `flagship/*` branches, opening the pull request and running the agent
 reviews. It does **not** cover merging, a change to approved copy, a fix
 round, widening the change, or any production command; each of those is
-its own yes. Any edit to the change folder after approval (except the
-audit record) sets it back to Draft, so you approve again.
+its own yes. Any edit to the change folder or its design docs after
+approval (except the audit record) sets it back to Draft, so you approve
+again. The gate checks the change folder: it fails a spec that changed
+since your approval ([The audit record](audit-record.md#the-spec-fingerprint)).
+The design docs are checked by their reviewers on the pull request.
 
 ## Step 4. Build
 
@@ -127,8 +141,9 @@ audit record) sets it back to Draft, so you approve again.
 `/flagship:apply add-export-csv` runs on its own after "Approve and
 build". You can also run it yourself later.
 
-1. **The branch.** The main session commits the spec alone on
-   `flagship/add-export-csv`, made from `origin/dev`, and pushes it.
+1. **The branch.** The main session commits the spec (with any design
+   doc edits you approved) on `flagship/add-export-csv`, made from
+   `origin/dev`, and pushes it.
    ([Branches](branches.md) explains the base and when it differs.)
 2. **The builders.** The `backend-engineer` and `frontend-engineer` do
    their tasks in `tasks.md` (tests first), tick them, and open a pull
@@ -228,8 +243,8 @@ Run `/flagship:next`. It notices the merge and offers to:
 
 1. switch you back to `dev` and pull (only with a clean tree), and
    remove the change's worktrees and local branches;
-2. run `doc-sync` (tiers 2 and 3) to check the status docs against the
-   code;
+2. run `doc-sync` (tiers 2 and 3) to check the status docs and the
+   design docs against the code;
 3. turn this change into a **recipe** (`/flagship:recipe`) if it's a
    kind that will repeat, so the next one runs as tier 1;
 4. start the next item under Next in `specs/state.md`.

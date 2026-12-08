@@ -43,6 +43,7 @@ Each feature in a line, with its page.
 | Slicing | Split one change across several engineers, each with their own pull request, against one approved spec | [Slicing](slicing.md) |
 | Sensitive data | Secrets, patient-like data and data files are blocked as agents write and in CI; fake values pass | [Sensitive data](sensitive-data.md) |
 | Audit record | `record.md` per change: who approved, which agent and model built it, what checked it, how each finding ended | [The audit record](audit-record.md) |
+| Design docs | One current picture of how the system is built, with diagrams and decision records; the planner updates it with the spec when a change alters the architecture, and you approve the actual text | [Design docs and architecture](architecture.md) |
 | Security review | Deployment types, checklists (HIPAA, internal, cloud, public), a threat model for sensitive changes, constitution packs | [Security review](security-review.md) |
 | Blocks and exceptions | Every block, how to unblock it, and who approves | [What blocks and how to unblock it](blocks.md) |
 | Scripts | Every script, its flags and exit codes | [Scripts reference](scripts.md) |
@@ -61,6 +62,8 @@ Each feature in a line, with its page.
   [Profiles](profiles.md), [Reviewers and CODEOWNERS](reviewers.md).
 - **A repo admin**: [Branch protection](branch-protection.md).
 - **A team splitting work**: [Slicing](slicing.md).
+- **An architect, or whoever keeps the design docs**:
+  [Design docs and architecture](architecture.md).
 - **Compliance or an auditor**: [Profiles](profiles.md),
   [The audit record](audit-record.md), [Sensitive data](sensitive-data.md),
   [Security review](security-review.md).
@@ -81,10 +84,12 @@ What Flagship holds to, in plain words. Each links to the detail.
    run by people, never agents. ([What blocks](blocks.md))
 7. Every pull request passes the Flagship gate and a code owner's
    review before it merges, once branch protection is on. ([Branch protection](branch-protection.md))
-8. In the Regulated profile, every change keeps an append-only record,
+8. When a change alters the architecture, its design docs change in the
+   same pull request, and you approve the actual text with the spec. ([Design docs](architecture.md))
+9. In the Regulated profile, every change keeps an append-only record,
    and sensitive changes get a threat model a person signs off. ([The audit record](audit-record.md), [Security review](security-review.md))
-9. Exceptions live in `specs/project.md`, never in an inline comment, and
-   each one is its own pull request approved by whoever reviews `specs/project.md`. ([What blocks](blocks.md))
+10. Exceptions live in `specs/project.md`, never in an inline comment, and
+    each one is its own pull request approved by whoever reviews `specs/project.md`. ([What blocks](blocks.md))
 
 The CI gate plus branch protection are the real control. The guard hook
 and settings on each laptop are early warnings: they stop most mistakes

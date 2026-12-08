@@ -21,7 +21,7 @@ Read it if you are an engineer, a reviewer chasing a gate failure, or a repo adm
 | Group | Scripts |
 |---|---|
 | [Setup](#setup) | `init.mjs`, `owners.mjs`, `codeowners.mjs`, `settings.mjs`, `packs.mjs` |
-| [Specs and changes](#specs-and-changes) | `spec-lint.mjs`, `check-copy.mjs`, `branches.mjs`, `slices.mjs`, `record.mjs` |
+| [Specs and changes](#specs-and-changes) | `spec-lint.mjs`, `check-copy.mjs`, `branches.mjs`, `slices.mjs`, `record.mjs`, `arch.mjs` |
 | [CI](#ci) | `gate.mjs`, `trace.mjs` |
 | [Data and security](#data-and-security) | `scan.mjs`, `guard.mjs` |
 | [Models and export](#models-and-export) | `models.mjs`, `export.mjs`, `build-copilot.mjs` |
@@ -266,6 +266,28 @@ Exit codes: 0 row added, or the record holds up. 1 problems in the record. 2 usa
 
 ```sh
 node .flagship/scripts/record.mjs specs/changes/add-export-csv --event approved --detail "spec, tier 2" --who me
+```
+
+### arch.mjs
+
+A light check of the design docs listed under "## Architecture" in `specs/project.md`, for `doc-sync` to report after a merge. It reads the text; it never renders a diagram. Reference docs aren't checked. See [architecture.md](architecture.md#after-a-merge-doc-sync-and-archmjs).
+
+```text
+node .flagship/scripts/arch.mjs [--max-age <days>] [--json] [--root <dir>]
+```
+
+| Flag | What it does |
+|---|---|
+| (none) | Checks each current doc: every mermaid block starts with a diagram type and is closed; every repo path it names in backticks exists; `Last verified: <yyyy-mm-dd>` is there and recent. Checks each decision record: named `NNNN-title.md`, with a Status. |
+| `--max-age <days>` | How old `Last verified` may be. Default 180. |
+| `--json` | Prints the findings as JSON. |
+| `--root <dir>` | The repo root. |
+
+Exit codes: 0 nothing to report, or no `## Architecture` section. 1 findings. 2 usage error.
+
+```sh
+node .flagship/scripts/arch.mjs
+# docs/architecture/overview.md:5: names `db/schema.ts`, which no longer exists; update the doc to match the code
 ```
 
 ## CI

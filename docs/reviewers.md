@@ -95,6 +95,21 @@ you choose to. For example:
 | `.flagship/**` | backend-engineer | infra | @acme/leads |
 ```
 
+## The design docs
+
+The architecture folder, the decision records folder and each current
+design doc elsewhere have Owners rows of their own (owner `planner`, kind
+`docs`). Their Reviewers are the **design-doc reviewers**, such as
+`@acme/architects`: GitHub asks them to review any pull request that
+changes the design. In the regulated profile those rows must have
+reviewers; init uses the rule-file reviewers when you name no one else.
+See [architecture.md](architecture.md).
+
+```text
+| `docs/architecture/**` | planner | docs | @acme/architects |
+| `docs/decisions/**` | planner | docs | @acme/architects |
+```
+
 ## Generate CODEOWNERS
 
 GitHub reads reviewers from `.github/CODEOWNERS`. Flagship writes that file

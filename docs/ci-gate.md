@@ -242,7 +242,10 @@ WHEN and THEN; every task names a role, cites a requirement and has a
 `Files:` line; a task's files have one owner, and that owner is the task's
 role; a task in a high-impact area makes the change tier 3; slices are
 well formed; `design.md` has its Constitution check and Test plan; a
-threat model where one is needed; and `copy.md` when Copy is yes.
+threat model where one is needed; an `## Architecture` section that says
+"No change." or lists only real design docs (see
+[Design docs](architecture.md#what-is-checked)); and `copy.md` when Copy
+is yes.
 
 **Failure looks like:**
 
@@ -337,6 +340,9 @@ packet:
   each capability the change touches don't need a task;
 - in a slice, each file belongs to that slice's tasks;
 - every requirement has a test, and every test the test plan names exists;
+- every design doc the change's `design.md` lists is in the pull request
+  (the docs need no task; a slice's pull request is exempt, because they
+  came with the spec);
 - with no change folder (tier 0), no changed file is in a high-impact path.
 
 **Failure looks like:**

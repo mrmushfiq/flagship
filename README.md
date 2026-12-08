@@ -64,7 +64,7 @@ CLAUDE.md                     @AGENTS.md (Claude Code reads it everywhere)
 <area>/AGENTS.md              rules for a high-impact folder, if you want them
 specs/constitution.md         your principles, versioned
 specs/state.md                where things stand
-specs/project.md              owners, high-impact areas, models, role notes
+specs/project.md              owners, high-impact areas, design docs, models, role notes
 specs/README.md               the process
 specs/_templates/, specs/recipes/, specs/changes/archive/
 .claude/settings.json         permissions + the plugin (merged, your keys kept)
@@ -74,6 +74,8 @@ specs/_templates/, specs/recipes/, specs/changes/archive/
 .flagship/scripts/            the scripts the gate runs, so CI needs no download
 .github/CODEOWNERS            from the Reviewers in specs/project.md, if none exists
 specs/security/               security checklists (Regulated, or when you set deployment types)
+docs/architecture/overview.md a starter design doc, when the repo has none (existing ones stay put)
+docs/decisions/README.md      the decision record format
 ```
 
 Three files to know:
@@ -83,7 +85,8 @@ Three files to know:
 - **`specs/state.md`**: what's in flight, what's next, what waits on
   you. About 40 lines of pointers.
 - **`specs/project.md`**: who owns which files, which areas are
-  high-impact, which models run each role, and notes per role.
+  high-impact, which design docs describe the system, which models run
+  each role, and notes per role.
 
 `init` detects your layout, asks at most four questions (plus one round
 in the regulated profile), drafts the
