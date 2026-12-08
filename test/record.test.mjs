@@ -179,3 +179,21 @@ test("record --check: after a squash merge, a commit is found in the pull reques
   assert.equal(found.code, 0, found.stdout);
   assert.match(rec(dir, "--event", "opened", "--detail", "pull request 7").stderr, /opened names the pull request/);
 });
+
+test("record --check: behind a feature flag, the closing slice answers for every slice's record", () => {
+  const root = gitFixture("spec-repo");
+  const dir = path.join(root, CHANGE);
+  writeFileSync(path.join(dir, "tasks.md"), SLICED.replace("Merge: integration", "Merge: flag `csv-export`"));
+  rec(dir, "--event", "approved", "--detail", "spec, tier 2", "--who", "@owner");
+  rec(dir, "--event", "built", "--detail", "sonnet", "--who", "agent:qa-engineer", "--slice", "integration");
+  rec(dir, "--event", "built", "--detail", "sonnet", "--who", "agent:backend-engineer", "--slice", "backend");
+  assert.equal(rec(dir, "--check", "--slice", "backend").code, 0, "a slice in the middle answers for its own file");
+  const closing = rec(dir, "--check", "--slice", "integration");
+  assert.equal(closing.code, 1);
+  assert.match(closing.stdout, /record-frontend\.md: missing/);
+  assert.match(closing.stdout, /record-contract\.md: missing/);
+
+  writeFileSync(path.join(dir, "tasks.md"), SLICED);
+  rec(dir, "--event", "approved", "--detail", "spec, tier 2 (merge mode changed)", "--who", "@owner");
+  assert.equal(rec(dir, "--check", "--slice", "integration").code, 0, "with an integration branch, the final pull request checks them all instead");
+});

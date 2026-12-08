@@ -155,10 +155,13 @@ export function readRecord(text) {
 /**
  * The gate's checks. A slice's pull request answers for record.md (the
  * approval) and its own record-<slice>.md; the final pull request of a
- * sliced change, and any unsliced one, for every record file.
+ * sliced change, and any unsliced one, for every record file. With a
+ * feature flag there is no final pull request, so the closing slice's
+ * (the one with the closing tasks) answers for every record file.
  */
-export function checkRecord(root, folder, { base = null, head = "HEAD", slice = null, fingerprint = true } = {}) {
+export function checkRecord(root, folder, { base = null, head = "HEAD", slice: asked = null, fingerprint = true } = {}) {
   const change = loadChange(folder);
+  const slice = asked && closesFlaggedChange(change, asked) ? null : asked;
   const slices = change.tasks?.slices ?? [];
   const names = ["record.md", ...(slice ? [recordName(slice)] : slices.map((item) => recordName(item.name)))];
   const problems = [];
@@ -239,6 +242,11 @@ function inPullRequest(root, number, commit) {
     }
   }
   return refExists(root, commit) && isAncestor(root, commit, ref);
+}
+
+/** True when the slice holds the closing tasks of a change merged behind a flag. */
+function closesFlaggedChange(change, slice) {
+  return change.tasks?.merge?.mode === "flag" && (change.tasks.tasks ?? []).some((task) => task.slice === slice && task.closing);
 }
 
 /** Commits in base..head that touch the change folders, oldest first. */
