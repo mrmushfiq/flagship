@@ -12,6 +12,7 @@ import path from "node:path";
 import { projectRoot, loadProject, loadConstitution, loadState, resolveOwner, impactAreas, listFiles, rel, ROLES, regulatedProblems, deploymentOf, checklistItems, CHECKLISTS } from "./lib/project.mjs";
 import { loadChange, sliceDependencies } from "./lib/change.mjs";
 import { modelTableProblems, approvedModelProblems } from "./lib/models.mjs";
+import { settingsDrift } from "./lib/settings.mjs";
 
 const USAGE = "usage: spec-lint.mjs <change-folder> [--draft] [--root <dir>] | --self-check [--root <dir>]";
 
@@ -24,7 +25,14 @@ function main(argv) {
     if (args.length > 0) return usage();
     const root = projectRoot(rootFlag);
     if (!root) return fail("no specs/project.md at --root, or here or above; run /flagship:init first, or pass --root");
-    return report(checkRepo(root), "Self-check passed: project.md, constitution.md and state.md parse, and every file has one owner.");
+    const code = report(checkRepo(root), "Self-check passed: project.md, constitution.md and state.md parse, and every file has one owner.");
+    // A note, not a failure: the guard reads specs/project.md live, so a
+    // stale deny rule only blocks more than it should, and a missing one is
+    // still caught by the guard.
+    const drift = settingsDrift(root, loadProject(root));
+    const off = drift ? drift.missing.length + drift.stale.length : 0;
+    if (off > 0) console.log(`note: .claude/settings.json has ${off} deny rule${off === 1 ? "" : "s"} out of step with specs/project.md (protected branches, owner-only commands). Run: node .flagship/scripts/settings.mjs --write`);
+    return code;
   }
   if (args.length !== 1) return usage();
   const folder = path.resolve(args[0]);

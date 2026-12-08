@@ -22,6 +22,7 @@ import { generate as generateCodeowners } from "./codeowners.mjs";
 import { detect as detectBranches } from "./branches.mjs";
 import { DEFAULT_DATA_FILES } from "./lib/scan.mjs";
 import { compile } from "./lib/glob.mjs";
+import { denyEntries, writeLedger } from "./lib/settings.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MARKETPLACE = { flagship: { source: { source: "github", repo: "mrmushfiq/flagship" } } };
@@ -497,6 +498,7 @@ function write(root, answers, { dryRun }) {
   }
 
   mergeJson(root, ".claude/settings.json", claudeSettings(answers), actions, dryRun);
+  if (!dryRun) writeLedger(root, managedDeny(answers));
   mergeJson(root, ".github/copilot/settings.json", { extraKnownMarketplaces: MARKETPLACE, enabledPlugins: { "flagship@flagship": true } }, actions, dryRun);
 
   console.log(dryRun ? "Planned (dry run, nothing written):" : "Done:");
@@ -607,6 +609,10 @@ function validate(answers) {
   return problems;
 }
 
+function managedDeny(answers) {
+  return denyEntries({ protectedBranches: protectedList(answers), ownerOnly: answers.ownerOnly ?? [] });
+}
+
 function claudeSettings(answers) {
   const commands = Object.values(answers.commands ?? {}).filter(Boolean);
   const secrets = answers.secretFiles ?? [".env", ".env.local"];
@@ -630,11 +636,9 @@ function claudeSettings(answers) {
         // also block .env.example. The guard hook blocks every other .env*.
         ...secrets.flatMap((file) => [`Read(./${file})`, `Read(**/${file})`]),
         "Bash(cat .env*)",
-        // Not "main:*": Claude Code reads a trailing ":*" as prefix syntax and
-        // then doesn't expand the other "*", so that rule would never match.
-        ...protectedList(answers).flatMap((name) => [`Bash(git push * ${name})`, `Bash(git push * *:${name})`, `Bash(git push * *:refs/heads/${name})`]),
         "Bash(git push --force *)", "Bash(git push -f *)",
-        ...(answers.ownerOnly ?? []).map((command) => `Bash(${command}*)`),
+        // Kept in step with specs/project.md by settings.mjs.
+        ...managedDeny(answers),
       ],
     },
     extraKnownMarketplaces: MARKETPLACE,

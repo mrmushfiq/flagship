@@ -50,6 +50,10 @@ test("init: settings merge keeps the owner's keys and adds the plugin", () => {
   assert.equal(settings.permissions.deny.filter((rule) => rule === "Bash(git push --force *)").length, 1);
   assert.ok(settings.permissions.deny.includes("Bash(npm run db:migrate:prod*)"));
   assert.ok(settings.permissions.deny.includes("Read(./.env)"));
+  const ledger = JSON.parse(readFileSync(path.join(root, ".flagship", "claude-deny.json"), "utf8")).deny;
+  assert.ok(ledger.includes("Bash(npm run db:migrate:prod*)") && ledger.includes("Bash(git push * main)"), "init lists the deny rules it manages");
+  assert.ok(!ledger.includes("Read(./.env)"));
+  assert.equal(run("settings.mjs", ["--root", root]).code, 0, "in step right after init");
   assert.deepEqual(settings.enabledPlugins, { "flagship@flagship": true });
   assert.deepEqual(settings.extraKnownMarketplaces.flagship.source, { source: "github", repo: "mrmushfiq/flagship" });
   const copilot = JSON.parse(readFileSync(path.join(root, ".github", "copilot", "settings.json"), "utf8"));
