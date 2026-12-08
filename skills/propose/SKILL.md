@@ -24,8 +24,8 @@ recommended first, each question standing on its own. Use plain words:
 ## 1. Read
 
 `specs/state.md`, `specs/README.md` ("Tiers" and "Formats"),
-`specs/project.md` (High-impact), `specs/recipes/README.md` and
-`specs/constitution.md`. If `specs/project.md` is missing, say Flagship
+`specs/project.md` (High-impact and Architecture), `specs/recipes/README.md`
+and `specs/constitution.md`. If `specs/project.md` is missing, say Flagship
 isn't set up here in one line and offer `/flagship:init`.
 
 ## 2. Pick the tier
@@ -55,7 +55,17 @@ Record the tier, who chose it and the date under Clarifications in
 spec", "planner" (or "you" when waiting on the owner).
 
 If anything later shows the tier doesn't cover the change, stop and ask
-to move up. Never move down without asking.
+to move up. Never move down without asking. A change that alters the
+architecture (one of the triggers under "Architecture" in
+`specs/README.md`) is never tier 0 or 1: say which trigger and move up.
+
+**Asked to document the architecture, with no code change** ("document
+the billing flow", "draft an overview from the code"): a docs-only tier-0
+pull request. Launch `planner` to write or refresh the current docs in
+the folder under "## Architecture" in `specs/project.md` from the code
+(with "Last verified" set to today), then `architect` to check them
+against the code. Fix what it finds through the planner, then open the
+pull request as below. The reviewers on the docs' Owners row approve it.
 
 ## Tier 0: tiny
 
@@ -83,7 +93,9 @@ base. Then the Next block.
 
 3. **Propose.** Launch `planner` with the goal, the decisions it comes
    from, what the owner said here, the tier and why, and the exact files
-   to read. Ask for the change folder and its open questions. Tell it the
+   to read, including the current design docs the change touches. Ask
+   for the change folder, the design doc edits its `## Architecture`
+   section names (if any), and its open questions. Tell it the
    content-writer picks facts that are about the words.
    **One pull request or slices?** When the tasks need more than one
    builder role, ask the owner: **one pull request** (recommended for one
@@ -104,7 +116,10 @@ base. Then the Next block.
    `content-writer` for `copy.md`. If the look changes, launch
    `ux-designer` for `design-ux.md`, with the folder's absolute path. If
    it renders directions, ask the owner to pick one first.
-6. **Analyze** (below). For tier 3, also launch `architect` on the folder.
+6. **Analyze** (below). For tier 3, and for any change whose `design.md`
+   lists design docs under `## Architecture`, also launch `architect` on
+   the folder: it checks the edited docs and diagrams against the code
+   and the design.
    If a tier-3 task's files are in a security area and a deployment path
    (`## Deployment` in `specs/project.md`; spec-lint says "no ## Threat
    model" when they are), launch `security-reviewer` on the folder at the
@@ -140,6 +155,10 @@ One screen:
 - the tasks by role, and any model escalation; for a sliced change, the
   slices with owner, assignee and what each waits for, and the merge
   mode (integration branch or flag),
+- the architecture: "No change", or each design doc the change edits as
+  its diff (`git diff -- <doc>`, or the whole text of a new doc) and each
+  new decision record, so the owner approves the actual words and
+  diagrams,
 - the spec-lint result and any architect findings,
 - for a change with a threat model: the deployment types, the checklist
   items marked `finding`, and that a person signs the threat model off by
@@ -150,15 +169,18 @@ Update the change's row in `specs/state.md` to "your approval". Then ask:
   by owner` in `proposal.md`, record it (`record.mjs <folder> --event
   approved --detail "spec, tier <n>" --who me`, which names the owner by
   their GitHub login and adds the spec's fingerprint, so the gate fails if
-  the spec changes after this), then run `/flagship:apply <id>` at once. Approval
+  the spec changes after this), set each decision record the change adds
+  to `**Status:** Accepted`, then run `/flagship:apply <id>` at once. Approval
   covers building, the pull request and its review.
 - **Change something**: make the change through whoever wrote the file,
   rerun Analyze, and ask again.
 - **Stop for now**: the change stays in `specs/state.md` as waiting on
-  the owner.
+  the owner. Its design doc edits stay uncommitted in the working tree
+  with the folder.
 
-Any edit to the folder after approval sets Status back to Draft, except
-the audit record (`record*.md`), which the skills append to.
+Any edit to the folder, or to a design doc it lists, after approval sets
+Status back to Draft, except the audit record (`record*.md`), which the
+skills append to.
 
 Don't commit anything for tiers 1 to 3 here. Don't start building
 without the approval.

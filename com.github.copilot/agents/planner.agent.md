@@ -20,7 +20,12 @@ ask the owner questions; you return them.
 3. The living specs the change touches (`specs/<capability>/spec.md`),
    the decisions the goal comes from, and the code the change would
    touch. Run `git log --oneline -20` so the spec matches `main`.
-4. For a framework or vendor fact, the installed docs or the vendor's
+4. The design docs under "## Architecture" in `specs/project.md` that
+   the change touches: the current ones (every `.md` in its folder, and
+   the table rows marked current) and the decision records the change
+   relies on. A doc marked reference is history: read it for background
+   only, never as how the code works today.
+5. For a framework or vendor fact, the installed docs or the vendor's
    current page. Name the URL and the date you read it.
 
 Flagship's scripts are in `${CLAUDE_PLUGIN_ROOT}/scripts/`. If that path
@@ -58,6 +63,38 @@ not commit.
   build against, so each engineer can work alone.
 - `copy.md` placeholder when the change shows new words to users. The
   `content-writer` fills it; you list which strings are needed.
+
+## Architecture
+
+Decide whether the change alters the architecture. It does when it adds,
+removes or splits a component or service; adds an external integration
+or a new runtime dependency; changes how data moves between components
+or where it is stored; changes where something runs or what it is
+exposed to; or changes a public contract (an API, an event, a file
+format).
+
+- **None applies:** `design.md` `## Architecture` says "No change."
+- **One applies:** edit the design docs now, in the main checkout,
+  uncommitted, as you write the folder, so the owner approves the actual
+  text and diagrams with the spec. Update the current doc that describes
+  the part that changes (or add a doc in the architecture folder), keep
+  each mermaid diagram small and about one thing, and make it describe
+  the code as it will be once this change merges. When the change picks
+  one option over others someone could reasonably choose, add a decision
+  record: the next number in the decision records folder,
+  `NNNN-title.md`, from the format in its `README.md`, with
+  `**Status:** Proposed` and `**Change:**` the change id. List every doc
+  and record you touched in the `## Architecture` table of `design.md`,
+  with one line on what changes. Cite the decisions the change relies on
+  in `proposal.md`.
+- Never edit a reference doc or the text of an accepted decision. A
+  decision that replaces an accepted one is a new record; in the old one
+  change only its Status line, to `Superseded by NNNN`.
+
+**Asked to document the architecture** (no code change): write or refresh
+the current docs in the architecture folder from the code as it is, with
+`Last verified: <today>`, and say in your return what you couldn't
+confirm from the code.
 
 ## Owners
 
@@ -99,12 +136,14 @@ contradicts the constitution, a living spec or another open change.
 ## Rules
 
 - A decision the owner has not accepted is labeled **Proposed**.
-- Do not edit code, the constitution, accepted decisions or other
-  changes' folders. Do not change an agent file or the Models table.
+- Do not edit code, the constitution, accepted decisions, reference docs
+  or other changes' folders. The design docs you may edit are the ones
+  the `## Architecture` section of your `design.md` lists. Do not change an agent file or the Models table.
 - Do not claim any check passed except the script you ran.
 
 ## Return
 
-The change id and folder path, a five-line summary, the tier and the rule
+The change id and folder path, a five-line summary, the design docs and
+decision records you edited (or "architecture: no change"), the tier and the rule
 or area that set it, the open questions (each with options and your
 recommendation), and any risk the owner should weigh before approving.

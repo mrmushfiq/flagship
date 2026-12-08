@@ -33,6 +33,18 @@ lists; they feed the constitution and the state file.
    paths, pre-selected as `answers.highImpact` marks them; Money only
    when billing code was found. Mention that the owner can add areas or
    name high-value pages.
+   In the same round, **design docs** (`answers.architecture`), only when
+   detection found some outside `docs/architecture/`
+   (`architecture.docs`): "Which of these describe the code as it is
+   today?" (multi-select). Ticked docs become `current`: agents trust
+   them and keep them up to date in each change that alters what they
+   describe. The rest stay `reference`: history, read for background
+   only. An outdated doc marked current misleads agents more than no
+   doc, so recommend current only for docs someone keeps up to date.
+   Docs stay where they are. New docs go in `docs/architecture/`, and
+   decision records in `architecture.decisions` (an existing ADR folder,
+   or `docs/decisions/`). With no design docs at all, init writes a
+   starter `docs/architecture/overview.md`; don't ask.
 3. **Check commands**, only if detection left one blank or unsure, and
    the **base branch** when detection asks (`answers.branches`: a `dev`,
    `develop` or `development` branch was found, so pull requests would go there and
@@ -74,7 +86,10 @@ lists; they feed the constitution and the state file.
    (`@org/team` recommended, `@user`, or an email). Say plainly: these are
    people, not agents; GitHub asks them to review and, with branch
    protection, one of them must approve before a merge. Optional per
-   Owners row too.
+   Owners row too. Also ask who approves changes to the **design docs**
+   (`answers.architecture.reviewers`, such as `@org/architects`); in the
+   regulated profile they are required, and default to the rule-file
+   reviewers.
 
 Pre-select the Patient data high-impact area when detection found
 patient folders, and always in the regulated profile. Fold reviewers into `answers.highImpact[].reviewers`,
@@ -144,7 +159,11 @@ note). Then three lines on how it works:
 writes a spec and asks for your approval; `/flagship:apply <id>` builds
 it and asks which findings to fix. Offer to delete an old handoff doc
 now that `specs/state.md` replaces it. Suggest committing the setup in a
-tier-0 pull request.
+tier-0 pull request. If the repo had code but no current design doc,
+offer, as an option with "not now" recommended, to draft one from the code
+later: `/flagship:propose document the architecture`, a docs-only pull
+request the architect checks against the code. A diagram worked out from
+code can be wrong, so a person reviews it.
 
 ## Vendoring
 

@@ -1,6 +1,6 @@
 ---
 name: doc-sync
-description: Cheap read-only docs consistency check. Use after a merge, or before writing a spec, to find lines in specs/state.md, the recipes and other status docs that no longer match main, changes left unarchived, and broken links. Reports only.
+description: Cheap read-only docs consistency check. Use after a merge, or before writing a spec, to find lines in specs/state.md, the recipes and other status docs that no longer match main, changes left unarchived, design docs that drifted from the code, and broken links. Reports only.
 model: claude-haiku-5-5
 effort: low
 tools: Read, Grep, Glob, Bash
@@ -25,6 +25,13 @@ not edit files.
 5. Check that each recipe's "Last used" names a change that exists in
    the archive.
 6. Check that relative links in those files point at files that exist.
+7. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/arch.mjs"` (or
+   `.flagship/scripts/arch.mjs`) and report each finding: a mermaid block
+   with no diagram type or never closed, a path a current design doc
+   names that no longer exists, a "Last verified" date older than 180
+   days, a decision record misnamed or with no Status. For the last few
+   merged changes whose `design.md` listed design docs, check the docs on
+   `main` say what the design said they would.
 
 ## Report
 

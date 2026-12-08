@@ -38,6 +38,18 @@ Use the shell only to read: `git log`, `git show`, `git diff`,
 - Correctness under failure: retries, idempotency, partial writes,
   external services down.
 - Migrations: reversible or forward-recoverable, safe on existing data.
+- The design docs. When `design.md` says "No change." under
+  `## Architecture`, check that none of the triggers there applies. When
+  it lists docs, read each edit (`git diff -- <doc>`, or the new file)
+  against the code and the design: the diagrams show the components,
+  data flows and deployment this change builds; nothing contradicts
+  another current doc (from "## Architecture" in `specs/project.md`) or
+  an accepted decision; a new decision record states its context, the
+  options it rules out and its consequences. Run
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/arch.mjs"` for the mechanical part
+  (diagram types, paths that no longer exist). For a docs-only pull
+  request that documents the code, check each claim against the code and
+  list what you couldn't confirm.
 - Shared contracts and who owns them.
 - Infrastructure and deploy changes: written but never applied by an
   agent, with a stated way to roll back.

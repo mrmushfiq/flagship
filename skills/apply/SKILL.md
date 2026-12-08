@@ -61,11 +61,14 @@ required in the regulated profile; the gate checks it.
 Run `branches.mjs --change <id>`. `change.target` is the branch the pull
 request goes into: proposal.md's "Pull request into", else the repo's
 base from `specs/project.md` (such as `dev`). In the main checkout, with
-a clean tree apart from untracked drafts: note the current branch,
-`git fetch origin`, `git switch -c flagship/<id> origin/<target>`,
-`git add specs/changes/<id>` and nothing else, commit "Add the <title>
-spec", `git push -u origin flagship/<id>`, then switch back to the noted
-branch. Set the change's step in `specs/state.md` to "build".
+a clean tree apart from the drafts (the change folder, and the design
+docs and decision records its `design.md` lists under `## Architecture`):
+note the current branch, `git fetch origin`,
+`git switch -c flagship/<id> origin/<target>` (the drafts come along; if
+git refuses because a design doc changed on the target since, stop and
+ask the owner), `git add specs/changes/<id>` and those docs and nothing
+else, commit "Add the <title> spec", `git push -u origin flagship/<id>`,
+then switch back to the noted branch. Set the change's step in `specs/state.md` to "build".
 
 ## 3. Build
 
@@ -127,6 +130,8 @@ Give each checker the packet: it reads the riskiest files first.
   No QA.
 - Tier 2: `code-reviewer` and `qa-engineer`, plus `ux-designer` in
   critique mode if the change has `design-ux.md` or alters a screen.
+  When `design.md` lists design docs under `## Architecture`, tell the
+  code-reviewer to check the code matches them.
 - Tier 3: the tier-2 set, plus `architect` as a second reviewer, and
   `security-reviewer` when `design.md` has a `## Threat model`: it checks
   the built code against the threat model and returns updated rows.
@@ -164,8 +169,8 @@ instead.
 
 - **Target.** `Merge: integration`: the slice's pull request goes into
   `flagship/<id>`. If that branch isn't on origin yet (the first slice),
-  create it as in step 2: from `origin/<target>`, with only the spec
-  committed, and push it. `Merge: flag`: the slice goes into `<target>`,
+  create it as in step 2: from `origin/<target>`, with only the spec (and
+  the design docs it lists) committed, and push it. `Merge: flag`: the slice goes into `<target>`,
   and the first slice's branch also carries the spec commit.
 - **Branch.** `git switch -c flagship/<id>.<slice> origin/<into>`, where
   `<into>` is the branch above. Push it.

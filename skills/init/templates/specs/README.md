@@ -7,8 +7,12 @@ clarifications, ordered test-first tasks, and a consistency check before
 anyone builds.
 
 - `specs/constitution.md`: the principles. It wins over everything here.
-- `specs/project.md`: owners, high-impact areas, models, role notes.
+- `specs/project.md`: owners, high-impact areas, design docs, models,
+  role notes.
 - `specs/state.md`: where things stand. Any tool starts there.
+- The design docs listed under "## Architecture" in `specs/project.md`:
+  how the system is built today, with diagrams, and the decision records
+  behind it.
 
 ## Folders
 
@@ -40,18 +44,18 @@ product.
 
 | Step | Who | Output | Gate |
 |---|---|---|---|
-| 1. Propose | `planner` | `proposal.md`, spec delta, `design.md`, `tasks.md` | |
+| 1. Propose | `planner` | `proposal.md`, spec delta, `design.md`, `tasks.md`; edits to the design docs and a decision record when the architecture changes | |
 | 2. Clarify | main session asks the owner | answers recorded in `proposal.md` | No open `[NEEDS CLARIFICATION]` |
 | 3. Copy | `content-writer` | `copy.md` with sources | Only if words change |
 | 4. Visual | `ux-designer` | `design-ux.md` | Only if the look changes |
-| 5. Analyze | main session runs `spec-lint`; `architect` for high-impact changes; `security-reviewer` when a high-impact change touches a security area in a deployment path | findings fixed in the folder | Checklist below passes |
+| 5. Analyze | main session runs `spec-lint`; `architect` for high-impact changes and any change that edits a design doc; `security-reviewer` when a high-impact change touches a security area in a deployment path | findings fixed in the folder | Checklist below passes |
 | 6. Approve | owner | `Status: Approved <date> by owner` in `proposal.md` | **Owner** |
-| 7. Branch | main session | spec committed on `flagship/<change-id>` (from the base in `specs/project.md`) and pushed | |
+| 7. Branch | main session | spec (with its design doc edits) committed on `flagship/<change-id>` (from the base in `specs/project.md`) and pushed | |
 | 8. Build | `frontend-engineer`, `backend-engineer` | pull request | Full check green |
 | 9. Check | `code-reviewer`, `qa-engineer`, `ux-designer` (visual) | review, acceptance map, critique | |
 | 10. Fix | builder | commits on the same pull request | **Owner** approves each fix round |
 | 11. Merge | owner, plus a reviewer from CODEOWNERS when one is named | merged into the base | **Owner** |
-| 12. Tidy | main session, `doc-sync` | worktrees removed, docs checked | |
+| 12. Tidy | main session, `doc-sync` | worktrees removed, docs checked (`arch.mjs` for the design docs) | |
 
 The archive happens inside the pull request (the closing tasks), so
 `main` never has a merged change that isn't in the living specs.
@@ -165,6 +169,28 @@ asks them as multiple-choice questions, then records the answer in
 - The tasks under `## Close` are always: run the full check; archive the
   change; update `specs/state.md`.
 
+### Architecture
+
+A change alters the architecture when it adds, removes or splits a
+component or service; adds an external integration or a new runtime
+dependency; changes how data moves between components or where it is
+stored; changes where something runs or what it is exposed to; or
+changes a public contract (an API, an event, a file format).
+
+- Tier 0 and 1 never do: a change that would stops and moves up.
+- In tiers 2 and 3, `design.md` has a `## Architecture` section: "No
+  change.", or a table of the design docs and decision records it edits.
+- The planner edits those docs with the spec, so the owner approves the
+  actual text and diagrams. They are committed with the spec and reach
+  the base in the same pull request as the code. The trace needs no task
+  for them, and fails if one doesn't reach the pull request.
+- Current docs describe the code as it is: the folder under "##
+  Architecture" in `specs/project.md`, and the table rows marked current.
+  Reference docs are history: never updated, never treated as current.
+- A decision record is `NNNN-title.md` in the decision records folder,
+  `Proposed` until the owner approves the change, then `Accepted`. An
+  accepted decision's text never changes; a new record supersedes it.
+
 ### Constitution check
 
 `design.md` has one row per constitution article the change touches, by
@@ -188,6 +214,11 @@ session reasons only about the rest.
       tier 3.
 - [ ] (script) The test plan in `design.md` names every scenario.
 - [ ] (script) The Constitution check cites only articles that exist.
+- [ ] (script) `design.md` says "No change." under `## Architecture`, or
+      lists only current docs, new docs in the folder and new decision
+      records, all written.
+- [ ] The Architecture section is true: a trigger applies exactly when
+      docs are listed, and the edited diagrams match the design.
 - [ ] The Constitution check is true, and no article is broken.
 - [ ] Nothing contradicts a living spec, an accepted decision, or another
       open change.
