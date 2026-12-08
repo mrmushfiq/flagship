@@ -151,7 +151,7 @@ Each engineer builds their slice from their own machine:
 /flagship:apply <change-id> --slice <name>
 ```
 
-In integration mode, the spec is committed only on `flagship/<change-id>` until the final pull request merges. If your checkout has no `specs/changes/<change-id>/` folder, run `git fetch origin` and `git switch flagship/<change-id>` first. In flag mode, the spec reaches the base with the first slice.
+In integration mode, the spec is committed only on `flagship/<change-id>` until the final pull request merges, so your checkout of the base has no `specs/changes/<change-id>/` folder. You don't need to switch branches: `/flagship:apply` and `/flagship:next` read the spec from `origin` (`slices.mjs <change-id>` does it, after `git fetch origin`). In flag mode, the spec reaches the base with the first slice; until then it is read from that slice's branch.
 
 The skill (the main session) then:
 
@@ -173,6 +173,8 @@ Nobody edits a status table, so two engineers never conflict over one. `slices.m
 git fetch origin
 node .flagship/scripts/slices.mjs specs/changes/add-export-csv
 ```
+
+If the folder isn't in your checkout, pass the change id instead (`slices.mjs add-export-csv`). It reads the spec from `origin/flagship/<change-id>`, a slice branch, or the base, and starts its output with the branch it read from.
 
 ```text
 add-export-csv: slices merge into flagship/add-export-csv
@@ -231,7 +233,8 @@ A sliced change keeps the approval in `record.md`, and each slice's rows in its 
 The gate checks the record when the profile is regulated, or when the change has one:
 
 - a slice's pull request answers for `record.md` (the approval) and its own `record-<slice>.md`;
-- the final pull request answers for every record file.
+- the final pull request answers for every record file;
+- behind a feature flag there is no final pull request, so the closing slice's pull request (the slice with the closing tasks) answers for every record file.
 
 See [audit-record.md](audit-record.md).
 

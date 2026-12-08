@@ -45,8 +45,9 @@ required in the regulated profile; the gate checks it.
   says from which branch. Read its files with
   `git show <that branch>:specs/changes/<id>/<file>`; don't switch
   branches for it. Then go to "Building one slice".
-- `proposal.md` Status isn't `Approved`: show in one line what's pending
-  and ask: approve it now (recommended, if the owner has seen it), show
+- `proposal.md` Status isn't `Approved`, or `record.mjs <folder> --check`
+  says "the spec changed after ... approved it" (the fingerprint no longer
+  matches): show in one line what's pending and ask: approve it now (recommended, if the owner has seen it), show
   it first (runs the "Show the owner" step of `/flagship:propose`), or
   stop.
 - Run `spec-lint.mjs specs/changes/<id>`. If it fails, say what failed

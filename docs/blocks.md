@@ -108,8 +108,9 @@ CI gate is the backstop.
   request into the base. A person merges it.
 - **Exception:** none for agents. To change which branches are
   protected, change `## Branches` in `specs/project.md` in its own pull
-  request. `/flagship:init` also wrote deny rules for the protected
-  branches into `.claude/settings.json`; change those to match. See
+  request. In the same pull request, run
+  `node .flagship/scripts/settings.mjs --write` so the deny rules in
+  `.claude/settings.json` match, and commit it. See
   [Branches](branches.md).
 - **Who approves:** a rule-file reviewer for the `specs/project.md`
   change. The merge into a protected branch is a person's, with the code
@@ -188,8 +189,9 @@ CI gate is the backstop.
   owner runs the command.
 - **Exception:** none for agents. To change the list, change
   `## Owner-only commands` in `specs/project.md` in its own pull request.
-  If you remove a command, also remove its deny rule from
-  `.claude/settings.json`, which `/flagship:init` wrote.
+  In the same pull request, run `node .flagship/scripts/settings.mjs
+  --write` so the deny rules in `.claude/settings.json` match, and commit
+  it.
 - **Who approves:** a rule-file reviewer.
 
 ### Secret in a write or command
@@ -406,13 +408,16 @@ A code owner reviewer reads each one and decides.
 ### Spec approved
 
 - **Trigger:** the change's `proposal.md` has a Status that doesn't
-  start with `Approved` or `Merged`.
+  start with `Approved` or `Merged`; or the change has a `record.md` and
+  the spec changed after the newest approval (its fingerprint differs).
 - **Message:** `specs/changes/<id>/proposal.md: Status: Draft` (or
-  `(none)`).
+  `(none)`), or `specs/changes/<id>/record.md:<line>: the spec changed
+  after @<login> approved it (fingerprint <old> then, <new> now). ...`
 - **How to fix (from the gate):** "The owner reads the spec and approves
   it (`/flagship:propose` or `/flagship:apply` asks), which sets
-  `**Status:** Approved <date> by owner`. Any edit after approval sets it
-  back to Draft."
+  `**Status:** Approved <date> by owner` and records the approval with the
+  spec's fingerprint. Any edit to the spec after approval needs a new
+  approval."
 - **Exception:** none. A pull request with no change folder skips this
   check (tier 0).
 - **Who approves:** the owner. The skill sets Approved only after the owner says yes.
@@ -441,8 +446,11 @@ Runs in the regulated profile, and for any change that has a
   | `<folder>/record.md: no approval by a person ("approved", by @login)` | The owner approves the spec; the skill records it under their login. |
   | `<folder>/record.md: no "built" row for <role>, which has tasks (who built it, on which model)` (for a slice, `record-<slice>.md`) | `/flagship:apply` records it. Add it with `--event built --who agent:<role>`. |
   | `<folder>/record.md: finding <F1> is neither fixed nor waived; the owner decides which` | A `fixed` row, or a `waived` row by a person with a reason. |
-  | `...: commit <sha> doesn't exist` or `...: commit <sha> isn't part of this pull request's history` | Name a commit that is in this pull request. |
-  | `...: unknown event "<event>"` | Use one of: approved, built, check, review, finding, fixed, waived, note. |
+  | `...: commit <sha> doesn't exist` or `...: commit <sha> isn't part of this pull request's history` | Name a commit that is in this pull request. After a squash merge, an `opened` row naming the pull request lets the check find it (`--event opened --detail "#<n> into <target>"`). |
+  | `...: the approval names @<login>, who neither opened pull request #<n> nor approved it on GitHub. ...` (or `the waiver names ...`) | That person approves the pull request on GitHub; the gate runs again on the review. |
+  | `...: the approval names <who>, which GitHub can't confirm; name the person as @login` | Record the person as `@login`, not an email. |
+  | `couldn't ask GitHub who opened and approved #<n>: ...` | The workflow step needs `GH_TOKEN`; restore it from Flagship's template. |
+  | `...: unknown event "<event>"` | Use one of: approved, opened, built, check, review, finding, fixed, waived, note. |
   | `...: an approval is a person's: --who must be @login, not an agent` | Only a person approves. |
   | `...: a waiver is a person's: --who must be @login, not an agent` | Only a person waives. |
   | `...: a waiver names the finding and a reason: --detail "F2: <reason>"` | Add the finding ID and a reason. |
@@ -453,7 +461,8 @@ Runs in the regulated profile, and for any change that has a
 - **Exception:** a finding can be waived, with a reason. The record
   itself has no exception.
 - **Who approves:** the owner decides fix or waive. The waiver row names
-  the person.
+  the person, and GitHub confirms the name: the person must have opened
+  or approved the pull request.
 
 ### Approved copy
 

@@ -20,7 +20,7 @@ Read it if you are an engineer, a reviewer chasing a gate failure, or a repo adm
 
 | Group | Scripts |
 |---|---|
-| [Setup](#setup) | `init.mjs`, `owners.mjs`, `codeowners.mjs`, `packs.mjs` |
+| [Setup](#setup) | `init.mjs`, `owners.mjs`, `codeowners.mjs`, `settings.mjs`, `packs.mjs` |
 | [Specs and changes](#specs-and-changes) | `spec-lint.mjs`, `check-copy.mjs`, `branches.mjs`, `slices.mjs`, `record.mjs` |
 | [CI](#ci) | `gate.mjs`, `trace.mjs` |
 | [Data and security](#data-and-security) | `scan.mjs`, `guard.mjs` |
@@ -95,6 +95,31 @@ Exit codes: 0 done or up to date. 1 out of date, a problem in `specs/project.md`
 ```sh
 node .flagship/scripts/codeowners.mjs --check
 # .github/CODEOWNERS matches the Reviewers in specs/project.md.
+```
+
+### settings.mjs
+
+Keeps the deny rules in `.claude/settings.json` in step with `specs/project.md`: a push to each protected branch, and each owner-only command. Init writes them once; they drift when the Branches or Owner-only commands sections change. It changes only the entries Flagship wrote, which init lists in `.flagship/claude-deny.json`; your own rules stay.
+
+```text
+node .flagship/scripts/settings.mjs [--check | --write] [--root <dir>]
+```
+
+| Flag | What it does |
+|---|---|
+| `--check` (default) | Lists each rule that is `missing` (the project calls for it) or `stale` (Flagship wrote it, and the project no longer calls for it). |
+| `--write` | Adds the missing rules, removes the stale ones, and updates `.flagship/claude-deny.json`. |
+| `--root <dir>` | The repo root. |
+
+Exit codes: 0 in step, fixed, or no `.claude/settings.json`. 1 out of step (with `--check`), or the settings file isn't valid JSON. 2 usage error.
+
+The self-check notes drift (`note: .claude/settings.json has 3 deny rules out of step ...`) but doesn't fail on it: the guard reads `specs/project.md` on every call, so a stale rule only blocks more than it should, and a missing one is still caught by the guard.
+
+```sh
+node .flagship/scripts/settings.mjs --write
+# added: Bash(git push * staging)
+# removed: Bash(terraform apply*)
+# Updated .claude/settings.json. Commit it with the specs/project.md change.
 ```
 
 ### packs.mjs
@@ -200,17 +225,17 @@ node .flagship/scripts/branches.mjs --change add-export-csv
 Where each slice of a sliced change stands, worked out from git: `merged`, `pushed`, `ready` or `waiting`. Run `git fetch origin` first; it reads the branches on `origin`. See [slicing.md](slicing.md#slice-status).
 
 ```text
-node .flagship/scripts/slices.mjs <change-folder> [--assignee @name] [--json] [--root <dir>]
+node .flagship/scripts/slices.mjs <change-folder | change-id> [--assignee @name] [--json] [--root <dir>]
 ```
 
 | Flag | What it does |
 |---|---|
-| `<change-folder>` | The change folder. It must hold `tasks.md`. |
+| `<change-folder>` or `<change-id>` | The change. When the folder isn't in your checkout (a sliced change's spec lives on `flagship/<id>` until it merges), it reads the spec from `origin`: the integration branch, then a slice branch, then the base. The table starts with `(The spec isn't in this checkout; read from origin/flagship/<id>.)`, and `--json` has `readFrom`. Nothing is switched or checked out. |
 | `--assignee @name` | Shows only the slices assigned to that GitHub handle. |
 | `--json` | Prints JSON instead of a table. |
 | `--root <dir>` | The repo root. Default: the nearest folder above the change folder that holds `specs/project.md`. |
 
-Exit codes: 0 done. 1 the change isn't split into slices ("... isn't split into slices: one pull request builds it."). 2 usage error, or no `tasks.md`.
+Exit codes: 0 done. 1 the change isn't split into slices ("... isn't split into slices: one pull request builds it."). 2 usage error, or no `tasks.md` here or on any of those branches.
 
 ```sh
 git fetch origin
@@ -228,12 +253,12 @@ node .flagship/scripts/record.mjs <change-folder> --check [--slice <name>] [--ba
 
 | Flag | What it does |
 |---|---|
-| `--event <event>` | One of `approved`, `built`, `check`, `review`, `finding`, `fixed`, `waived`, `note`. |
-| `--detail "<text>"` | The row's text. A `finding` starts with its id (`F1 [blocking] code-reviewer: ...`), `fixed` with the finding id (`F1`), and `waived` with the id and a reason (`F2: <reason>`). |
+| `--event <event>` | One of `approved`, `opened`, `built`, `check`, `review`, `finding`, `fixed`, `waived`, `note`. |
+| `--detail "<text>"` | The row's text. A `finding` starts with its id (`F1 [blocking] code-reviewer: ...`), `fixed` with the finding id (`F1`), `waived` with the id and a reason (`F2: <reason>`), and `opened` with the pull request (`#42 into dev`). An `approved` row whose detail starts with `spec` gets the spec's fingerprint added (`fp:3f9a0c41b2d7`). |
 | `--who <who>` | A person as `@login`, or an agent as `agent:<role>`. Default (or `me`): you, from `gh`, else `git config user.name`. `approved` and `waived` must be a person; `built` must be an agent. |
 | `--commit <sha>` | The commit the row is about. |
 | `--slice <name>` | Writes to, or checks, `record-<slice>.md` as well as `record.md`. |
-| `--check` | Checks the record: rows only added since `--base`, an approval by a person, a `built` row for every builder with tasks, every finding fixed or waived, and every named commit part of the pull request. |
+| `--check` | Checks the record: rows only added since `--base`, an approval by a person, the spec unchanged since that approval (its fingerprint), a `built` row for every builder with tasks, every finding fixed or waived, and every named commit part of the pull request. A commit a squash merge dropped is looked up in `refs/pull/<n>/head` of the pull request an `opened` row names, fetched from `origin` once. |
 | `--base <ref>`, `--head <ref>` | With `--check`: the range to compare. `--head` defaults to `HEAD`. |
 | `--root <dir>` | The repo root. |
 
@@ -249,10 +274,10 @@ node .flagship/scripts/record.mjs specs/changes/add-export-csv --event approved 
 
 Every check a pull request must pass, run by `.github/workflows/flagship.yml`. It writes the review packet and posts it as one pull request comment. See [ci-gate.md](ci-gate.md).
 
-The checks: the repo self-check, CODEOWNERS in step with `specs/project.md`, sensitive data in the added lines, and the trace. With a change folder, also: the spec is approved, spec-lint, the audit record (required in the regulated profile, or when the change has one), and the approved copy when there is a `copy.md`.
+The checks: the repo self-check, CODEOWNERS in step with `specs/project.md`, sensitive data in the added lines, and the trace. With a change folder, also: the spec is approved (and unchanged since, when it has a record), spec-lint, the audit record (required in the regulated profile, or when the change has one), and the approved copy when there is a `copy.md`.
 
 ```text
-node .flagship/scripts/gate.mjs [--base <ref>] [--head <ref>] [--head-ref <branch>] [--out <file>] [--root <dir>]
+node .flagship/scripts/gate.mjs [--base <ref>] [--head <ref>] [--head-ref <branch>] [--pr <number>] [--out <file>] [--root <dir>]
 node .flagship/scripts/gate.mjs --post <file> --pr <number>
 ```
 
@@ -261,6 +286,7 @@ node .flagship/scripts/gate.mjs --post <file> --pr <number>
 | `--base <ref>` | What to compare with. Default: `origin/<base>`, else the local base branch. CI passes `origin/$BASE_REF`, the pull request's base. |
 | `--head <ref>` | The pull request's head. Default `HEAD`. |
 | `--head-ref <branch>` | The pull request's branch name. When the diff doesn't name the change, the gate finds it, and the slice, from `flagship/<id>` or `flagship/<id>.<slice>`. |
+| `--pr <number>` | Asks GitHub (with `gh`, signed in or `GH_TOKEN`) who opened the pull request and who approved it. Each approval or waiver the pull request adds to the audit record must name one of them. Without it, names aren't checked. CI always passes it. |
 | `--out <file>` | Also writes the packet (Markdown) to this file. It always goes to stdout, and to `$GITHUB_STEP_SUMMARY` when that is set. |
 | `--root <dir>` | The repo root. |
 | `--post <file> --pr <number>` | Posts the packet as one pull request comment, or updates the one posted before. Needs `gh`, `GH_TOKEN`, and `GITHUB_REPOSITORY` naming the repo. |

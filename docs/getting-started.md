@@ -274,7 +274,10 @@ Some details worth knowing:
   - `ask`: merging (`gh pr merge`), `git push --force-with-lease`,
     `git worktree remove` and package installs;
   - `deny`: reading your secret files, `cat .env*`, pushes to protected
-    branches, force pushes, and your owner-only commands.
+    branches, force pushes, and your owner-only commands. When the
+    protected branches or owner-only commands change later,
+    `node .flagship/scripts/settings.mjs --write` brings these in step.
+    Init lists the rules it manages in `.flagship/claude-deny.json`.
 - **Regulated: the rule files get their own Owners rows.** Each of
   `specs/project.md`, `specs/constitution.md`, `.github/CODEOWNERS`,
   `.github/workflows/**` and `.flagship/**` gets a row with the rule-file

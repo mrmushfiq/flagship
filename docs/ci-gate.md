@@ -8,7 +8,10 @@ it. Read it if you open, review or merge pull requests in a Flagship repo.
 ## How it runs
 
 `/flagship:init` writes `.github/workflows/flagship.yml`. It runs on every
-`pull_request` event, with one job named **Flagship gate**:
+`pull_request` event, and again each time someone submits a review
+(`pull_request_review`), with one job named **Flagship gate**. The rerun on
+a review lets an approval on GitHub confirm a name in the audit record (see
+[Audit record](#6-audit-record)).
 
 1. `actions/checkout@v4` with `fetch-depth: 0`. The gate needs the base
    branch's history to compute the diff.
@@ -16,12 +19,13 @@ it. Read it if you open, review or merge pull requests in a Flagship repo.
 3. **Check the pull request against its spec**:
 
    ```text
-   node .flagship/scripts/gate.mjs --base "origin/$BASE_REF" --head HEAD --head-ref "$HEAD_REF" --out flagship-gate.md
+   node .flagship/scripts/gate.mjs --base "origin/$BASE_REF" --head HEAD --head-ref "$HEAD_REF" --pr "$PR_NUMBER" --out flagship-gate.md
    ```
 
    The branch names come from the pull request author, so the workflow
    passes them through the environment (`BASE_REF`, `HEAD_REF`), never
-   straight into the command.
+   straight into the command. `--pr` with `GH_TOKEN` lets the gate ask
+   GitHub, read-only, who opened the pull request and who approved it.
 4. **Post the review packet**: runs even when step 3 failed, but only if
    `flagship-gate.md` was written and the pull request comes from a branch
    in the same repo (not a fork):
@@ -204,7 +208,10 @@ approved by whoever reviews `specs/project.md`.
 ### 4. Spec approved
 
 **What it checks.** The `**Status:**` line in the change's `proposal.md`
-starts with `Approved` or `Merged`.
+starts with `Approved` or `Merged`. When the change has a `record.md`, the
+spec must also be unchanged since the newest approval: the gate recomputes
+the fingerprint stored in the `approved` row (see
+[The spec fingerprint](audit-record.md#the-spec-fingerprint)).
 
 **Failure looks like:**
 
@@ -212,10 +219,16 @@ starts with `Approved` or `Merged`.
 specs/changes/add-export-csv/proposal.md: Status: Draft
 ```
 
+```text
+specs/changes/add-export-csv/proposal.md: Status: Approved 2026-12-06 by owner
+specs/changes/add-export-csv/record.md:9: the spec changed after @dana approved it (fingerprint 3f9a0c41b2d7 then, 81c2e07d4a95 now). The owner reads it again and approves it, which records a new approval; until then Status is Draft
+```
+
 **How to fix.** The owner reads the spec and approves it. `/flagship:propose`
-or `/flagship:apply` asks, and sets `**Status:** Approved <date> by owner`.
-Any edit to the change folder after approval sets Status back to Draft
-(except the audit record), so the owner approves again.
+or `/flagship:apply` asks, sets `**Status:** Approved <date> by owner`, and
+records the approval with the spec's fingerprint. Any edit to the change
+folder after approval needs a new approval. Ticks in `tasks.md`, the
+Status line, the record and the threat model don't count as edits.
 
 **Exceptions.** None. Only the owner, a person, approves a spec. See
 [people-and-roles.md](people-and-roles.md).
@@ -253,7 +266,9 @@ part of the spec, so the owner approves it with the spec.
 has a `record.md` (or, for a slice, its `record-<slice>.md`). The record is
 append-only since the base branch, has an approval by a person, has a
 `built` row for each builder role with tasks, every finding is fixed or
-waived, and every commit it names is in this pull request's history.
+waived, and every commit it names is in this pull request's history. With
+`--pr` (always, in CI), each approval or waiver this pull request adds must
+name the pull request's author or someone who approved it on GitHub.
 Otherwise it shows as skipped. Details are in
 [audit-record.md](audit-record.md).
 
@@ -269,10 +284,17 @@ specs/changes/add-export-csv/record.md: no "built" row for backend-engineer, whi
 specs/changes/add-export-csv/record.md: finding F1 is neither fixed nor waived; the owner decides which
 ```
 
+```text
+specs/changes/add-export-csv/record.md:9: the approval names @dana, who neither opened pull request #42 nor approved it on GitHub. @dana approves the pull request on GitHub (a review with "Approve"), and the gate runs again
+```
+
 **How to fix.** Let the skills write the record: `/flagship:propose` records
 the approval, `/flagship:apply` the build, checks and findings. A finding
 needs a `fixed` row, or a `waived` row by a person with a reason. Never edit
-or delete a row; add one that corrects it.
+or delete a row; add one that corrects it. A name GitHub can't confirm:
+that person approves the pull request on GitHub, and the gate runs again
+by itself. If the gate says it couldn't ask GitHub, the workflow step is
+missing `GH_TOKEN`: restore it from Flagship's template.
 
 **Exceptions.** A finding can be waived, but only by a person, with a
 reason. The owner decides. The record itself can't be skipped in the

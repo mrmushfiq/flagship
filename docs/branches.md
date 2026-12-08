@@ -192,13 +192,7 @@ Do this when your team adds or retires a development branch. A person does every
 
    The guard reads this file on every call, so it protects the new base as soon as the change is in your checkout.
 3. In `AGENTS.md`, update the lines that name the base and the protected branches. They are under Guardrails ("No push to ...") and Pull requests ("Branch `flagship/<change-id>` from `origin/<base>` ...").
-4. In `.claude/settings.json`, add deny rules for the new base, in the same form as the existing ones:
-
-   ```json
-   "Bash(git push * develop)",
-   "Bash(git push * *:develop)",
-   "Bash(git push * *:refs/heads/develop)"
-   ```
+4. Bring the deny rules in `.claude/settings.json` in step: run `node .flagship/scripts/settings.mjs --write`. It adds the push rules for the new base, such as `Bash(git push * develop)`, and removes ones for a branch you took off the list. It changes only the rules Flagship wrote. See [scripts.md](scripts.md#settingsmjs).
 
 5. Check open changes. A `proposal.md` whose `**Pull request into:**` names the old base still points there. Edit it if it should move. That sends the change back to Draft, and the owner approves it again.
 6. Open a pull request with these edits. Whoever reviews `specs/project.md` approves it, and a person merges it.

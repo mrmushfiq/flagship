@@ -27,7 +27,7 @@ delete one. The CI gate checks that rows are only added.
 
 | When (UTC) | Who | Event | Detail | Commit |
 |---|---|---|---|---|
-| 2026-12-06 14:02 | @dana | approved | spec, tier 2 |  |
+| 2026-12-06 14:02 | @dana | approved | spec, tier 2 fp:3f9a0c41b2d7 |  |
 | 2026-12-06 14:31 | agent:backend-engineer | built | claude-sonnet-5-5 high | `151d035` |
 ```
 
@@ -35,7 +35,7 @@ delete one. The CI gate checks that rows are only added.
 |---|---|
 | When (UTC) | The time the row was added, in UTC: `YYYY-MM-DD HH:MM`. |
 | Who | A person as `@login`, or an agent as `agent:<role>`. |
-| Event | One of the eight events below. |
+| Event | One of the nine events below. |
 | Detail | One line. Some events need a set form, below. |
 | Commit | A commit, when the row is about one (for example the branch head after a build). Empty otherwise. |
 
@@ -54,9 +54,12 @@ is the model and effort the harness ran the agent on, as `models.mjs`
 resolved it or the CLI's subagent line shows. It is never the agent's own
 claim about its model.
 
-`record.mjs` doesn't verify identity: it writes the name it is given. The
-approval that lets a pull request merge is a code owner's review on GitHub
-(see [reviewers.md](reviewers.md)).
+`record.mjs` writes the name it is given. The gate checks it: each
+approval or waiver a pull request adds must name the person who opened the
+pull request or someone who approved it on GitHub (see
+[Names are checked against GitHub](#names-are-checked-against-github)).
+The approval that lets a pull request merge is still a code owner's review
+on GitHub (see [reviewers.md](reviewers.md)).
 
 Some rows can only be a person's. `record.mjs` refuses these:
 
@@ -70,7 +73,8 @@ built is an agent's row: --who agent:<role>
 
 | Event | Written when | Who | Detail |
 |---|---|---|---|
-| `approved` | The owner approves the spec. | A person | What was approved: `spec, tier 2` |
+| `approved` | The owner approves the spec. | A person | What was approved: `spec, tier 2`. `record.mjs` adds the spec's fingerprint, `fp:<12 characters>` (see [The spec fingerprint](#the-spec-fingerprint)) |
+| `opened` | The pull request opens. | Whoever the skill records | `#<number> into <target>`, such as `#42 into dev` |
 | `built` | A builder agent returns. | An agent | The model and effort it ran on; Commit is the branch head |
 | `check` | The trace, the copy check or CI runs. | Whoever the skill records | The result |
 | `review` | A checker agent returns its summary. | An agent | The summary |
@@ -84,8 +88,9 @@ A record with one row of each event:
 ```text
 | When (UTC) | Who | Event | Detail | Commit |
 |---|---|---|---|---|
-| 2026-12-06 14:02 | @dana | approved | spec, tier 2 |  |
+| 2026-12-06 14:02 | @dana | approved | spec, tier 2 fp:3f9a0c41b2d7 |  |
 | 2026-12-06 14:31 | agent:backend-engineer | built | claude-sonnet-5-5 high | `151d035` |
+| 2026-12-06 14:32 | @dana | opened | #42 into dev |  |
 | 2026-12-06 14:33 | @dana | check | trace: no findings |  |
 | 2026-12-06 14:40 | agent:code-reviewer | review | code-reviewer: 1 blocking, 1 should fix |  |
 | 2026-12-06 14:40 | agent:code-reviewer | finding | F1 [blocking] code-reviewer: CSV header row missing |  |
@@ -111,7 +116,7 @@ the file by hand.
   `finding` rows from the security reviewer's threat model, when there is
   one.
 - `/flagship:apply` writes `built` when each builder returns (commit: the
-  branch head), `check` for the trace, the copy check and CI, `review` for
+  branch head), `opened` when the pull request opens, `check` for the trace, the copy check and CI, `review` for
   each checker's summary, `finding` for each blocking or should-fix finding,
   `fixed` when a fix round lands (with the commit), and `waived` when the
   owner declines a fix, with their one-line reason.
@@ -123,7 +128,41 @@ node .flagship/scripts/record.mjs <change-folder> --event <event> --detail "<tex
 ```
 
 It prints, for example, `Recorded in specs/changes/add-export-csv/record.md:
-approved by @dana.` and creates the file with its header the first time.
+approved by @dana (spec fingerprint 3f9a0c41b2d7).` and creates the file
+with its header the first time.
+
+## The spec fingerprint
+
+An approval means "I approve this exact spec". So when the owner approves,
+`record.mjs` adds a fingerprint of the change folder to the `approved`
+row: `spec, tier 2 fp:3f9a0c41b2d7`. It is a short hash of every Markdown
+file in the folder: the proposal, the spec deltas, `design.md`,
+`tasks.md`, `copy.md` and `design-ux.md`.
+
+It leaves out what changes legitimately after the approval:
+
+- the record files themselves (`record*.md`);
+- the `**Status:**` line in `proposal.md`;
+- the ticks in `tasks.md` (`- [x]` counts as `- [ ]`);
+- the `## Threat model` section of `design.md`, which the security reviewer
+  updates as findings are fixed. The area's reviewers sign it off on the
+  pull request.
+
+The fingerprint survives the move into the archive and a squash merge.
+
+The gate's Spec approved check recomputes it. If anything else in the
+folder changed after the newest spec approval, the check fails, even if
+Status still says Approved:
+
+```text
+specs/changes/add-export-csv/record.md:9: the spec changed after @dana approved it (fingerprint 3f9a0c41b2d7 then, 81c2e07d4a95 now). The owner reads it again and approves it, which records a new approval; until then Status is Draft
+```
+
+**To unblock:** the owner reads the changed spec and approves it again
+(`/flagship:apply` asks when Status isn't Approved or the fingerprint
+doesn't match). That adds a new
+`approved` row with the new fingerprint. Nobody else can approve it for
+them: the gate checks the name too.
 
 ## Findings
 
@@ -167,6 +206,9 @@ The gate checks:
   tasks in that slice.
 - **The final pull request**, and any change without slices: `record.md`
   and the `record-<slice>.md` of every slice in `tasks.md`.
+- **Behind a feature flag** there is no final pull request: each slice
+  merges into the base. So the closing slice's pull request (the slice
+  with the closing tasks) checks every slice's file instead.
 
 A missing slice file fails, for example `specs/changes/<id>/record-frontend.md:
 missing; ...`.
@@ -197,7 +239,37 @@ checks as `record.mjs --check`, against the pull request's base:
    (`frontend-engineer`, `backend-engineer`) that has tasks.
 6. **Every finding is fixed or waived.**
 7. **Every commit is real and in this pull request**: `commit <sha> doesn't
-   exist`, or `commit <sha> isn't part of this pull request's history`.
+   exist`, or `commit <sha> isn't part of this pull request's history`. A
+   commit a squash merge dropped is found through the pull request the
+   `opened` row names (see [Read a record as an auditor](#read-a-record-as-an-auditor)).
+8. **The names are real** (in the gate only): see the next section.
+
+The spec fingerprint is checked too: by `record.mjs --check`, and in the
+gate by the Spec approved check.
+
+## Names are checked against GitHub
+
+The Who column is text, so anyone could type someone else's name. The
+gate closes that gap. In CI it runs with `--pr <number>` and asks GitHub
+who opened the pull request and who approved it. Each `approved` or
+`waived` row **this pull request adds** must name one of those people:
+
+```text
+specs/changes/add-export-csv/record.md:9: the approval names @dana, who neither opened pull request #42 nor approved it on GitHub. @dana approves the pull request on GitHub (a review with "Approve"), and the gate runs again
+```
+
+- Rows already on the base branch were checked when they came in, so a
+  slice's pull request doesn't need the owner who approved the spec.
+- The usual case passes at once: the builder opens the pull request under
+  the owner's GitHub account, so the owner is its author.
+- When someone else opened it, the named person approves the pull request
+  on GitHub. The workflow runs the gate again on every submitted review.
+- A name GitHub can't confirm, such as an email, fails: name people as
+  `@login`.
+- Run locally without `--pr`, the gate doesn't check names and says so.
+
+Who approves an exception: there is none. The named person confirms on
+GitHub.
 
 When it passes, `record.mjs --check` prints `<folder>: the audit record
 holds up: append-only, approved by a person, built, and every finding
@@ -243,7 +315,8 @@ After the change merges, its folder is under
 1. Open the folder. `proposal.md` has the Status line (`Approved <date> by
    owner`), the tier, and under Clarifications who chose the tier and when.
    The spec, `tasks.md` and `design.md` (with any threat model) say what was
-   approved.
+   approved. The check in step 4 confirms they are unchanged since the
+   approval, through the fingerprint.
 2. Read `record.md`, and each `record-<slice>.md` for a sliced change, top
    to bottom. Check: an `approved` row by a person before the first `built`
    row (the script doesn't check the order; you do); a `built` row for each builder with its model; a `review` row for
@@ -262,9 +335,12 @@ After the change merges, its folder is under
    ```
 
    If your team squash-merges pull requests, the commits in the record are
-   on the pull request's branch, not in `main`'s history, and this run
-   reports them as `isn't part of this pull request's history`. Look them up
-   on the pull request instead.
+   not in `main`'s history. GitHub keeps them under the pull request's own
+   ref, `refs/pull/<number>/head`. The check reads the number from the
+   `opened` row, fetches that ref from `origin` once (as
+   `refs/remotes/origin/pr/<number>`), and finds the commits there. A
+   record with no `opened` row still reports them as `isn't part of this
+   pull request's history`, with a hint.
 5. Match the record with the pull request on GitHub: the gate comment (the
    review packet), and the code owner's approving review.
 
