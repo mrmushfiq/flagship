@@ -148,7 +148,8 @@ Update the change's row in `specs/state.md` to "your approval". Then ask:
 - **Approve and build** (recommended): set `**Status:** Approved <date>
   by owner` in `proposal.md`, record it (`record.mjs <folder> --event
   approved --detail "spec, tier <n>" --who me`, which names the owner by
-  their GitHub login), then run `/flagship-apply <id>` at once. Approval
+  their GitHub login and adds the spec's fingerprint, so the gate fails if
+  the spec changes after this), then run `/flagship-apply <id>` at once. Approval
   covers building, the pull request and its review.
 - **Change something**: make the change through whoever wrote the file,
   rerun Analyze, and ask again.

@@ -1,11 +1,15 @@
 # Written by Flagship. Runs the Flagship gate on every pull request and
-# posts the review packet as one comment, updated on each push.
+# posts the review packet as one comment, updated on each push. It runs
+# again when someone submits a review, so an approval on GitHub can
+# confirm the person the audit record names.
 # Make "Flagship gate" a required status check in branch protection, or
 # nothing stops a merge when it fails.
 name: Flagship
 
 on:
   pull_request:
+  pull_request_review:
+    types: [submitted]
 
 permissions:
   contents: read
@@ -27,9 +31,12 @@ jobs:
         env:
           # Branch names come from the pull request author: pass them through
           # the environment, never straight into the script.
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: node .flagship/scripts/gate.mjs --base "origin/$BASE_REF" --head HEAD --head-ref "$HEAD_REF" --out flagship-gate.md
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # Read-only: the gate asks who opened and approved the pull request.
+          GH_TOKEN: ${{ github.token }}
+        run: node .flagship/scripts/gate.mjs --base "origin/$BASE_REF" --head HEAD --head-ref "$HEAD_REF" --pr "$PR_NUMBER" --out flagship-gate.md
       - name: Post the review packet
         if: always() && github.event.pull_request.head.repo.full_name == github.repository && hashFiles('flagship-gate.md') != ''
         env:

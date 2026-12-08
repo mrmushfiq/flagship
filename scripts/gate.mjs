@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // The Flagship gate: every check a pull request must pass, run in CI.
 //
-//   node gate.mjs --base <ref> [--head <ref>] [--head-ref <branch>] [--out <file>] [--root <dir>]
+//   node gate.mjs --base <ref> [--head <ref>] [--head-ref <branch>] [--pr <number>] [--out <file>] [--root <dir>]
 //       Runs the checks and writes the review packet (Markdown) to --out,
-//       to $GITHUB_STEP_SUMMARY when set, and to stdout.
+//       to $GITHUB_STEP_SUMMARY when set, and to stdout. With --pr (and gh
+//       signed in, as GH_TOKEN in CI), each approval or waiver the pull
+//       request adds to the audit record must name someone who opened the
+//       pull request or approved it on GitHub.
 //   node gate.mjs --post <file> --pr <number>
 //       Posts the packet as one pull request comment, or updates the one
 //       posted before (needs gh and GH_TOKEN; GITHUB_REPOSITORY names the repo).
@@ -26,12 +29,12 @@ import { loadChange, changeIdOf } from "./lib/change.mjs";
 import { git, refExists, changedFiles } from "./lib/git.mjs";
 import { trace, packet as tracePacket, defaultBase, findChangeFolder } from "./trace.mjs";
 import { scan, report as scanReport } from "./scan.mjs";
-import { checkRecord, recordName, fingerprintProblem } from "./record.mjs";
+import { checkRecord, recordName, fingerprintProblem, addedRows, verifyPeople } from "./record.mjs";
 import { addedLines } from "./lib/git.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const MARKER = "<!-- flagship-gate -->";
-const USAGE = "usage: gate.mjs --base <ref> [--head <ref>] [--head-ref <branch>] [--out <file>] [--root <dir>] | --post <file> --pr <number>";
+const USAGE = "usage: gate.mjs --base <ref> [--head <ref>] [--head-ref <branch>] [--pr <number>] [--out <file>] [--root <dir>] | --post <file> --pr <number>";
 
 function main(argv) {
   const args = [...argv];
@@ -46,7 +49,9 @@ function main(argv) {
   const head = takeOption(args, "--head") ?? "HEAD";
   const headRef = takeOption(args, "--head-ref");
   const out = takeOption(args, "--out");
+  const prNumber = takeOption(args, "--pr");
   if (args.length > 0) return usage();
+  if (prNumber !== null && !/^\d+$/.test(prNumber)) return fail(`--pr ${prNumber}: not a pull request number`);
   const root = projectRoot(rootFlag);
   if (!root) return fail("no specs/project.md at --root, or here or above; run /flagship:init first, or pass --root");
   const project = loadProject(root);
@@ -54,7 +59,8 @@ function main(argv) {
   if (!base || !refExists(root, base)) return fail(`${base ?? "the base branch"}: no such commit; fetch it first (actions/checkout with fetch-depth: 0)`);
   if (!refExists(root, head)) return fail(`${head}: no such commit`);
 
-  const result = gate(root, project, { base, head, headRef });
+  const pr = prNumber ? { number: prNumber, ...prPeople(root, prNumber) } : null;
+  const result = gate(root, project, { base, head, headRef, pr });
   const text = render(result);
   if (out) writeFileSync(out, text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
@@ -63,7 +69,7 @@ function main(argv) {
 }
 
 /** Runs every check. Returns { checks, trace }. */
-export function gate(root, project, { base, head, headRef }) {
+export function gate(root, project, { base, head, headRef, pr = null }) {
   const checks = [];
   const add = (name, status, detail, fix = null, notes = []) => checks.push({ name, status, detail, fix, notes });
   const script = (name, args) => {
@@ -127,10 +133,16 @@ export function gate(root, project, { base, head, headRef }) {
     const hasRecord = existsSync(path.join(folder, "record.md")) || (slice && existsSync(path.join(folder, recordName(slice))));
     if (project.profile === "regulated" || hasRecord) {
       const problems = checkRecord(root, folder, { base, head, slice, fingerprint: false });
+      // Who: the names in the record are text; GitHub's view of the pull
+      // request is not. Without --pr, the names aren't checked.
+      const notes = [];
+      if (pr?.error) problems.push(`couldn't ask GitHub who opened and approved #${pr.number}: ${pr.error}. The workflow passes GH_TOKEN to this step`);
+      else if (pr) problems.push(...verifyPeople(addedRows(root, folder, base, slice), pr, pr.number));
+      else notes.push("The people named in the record weren't checked against GitHub (no --pr).");
       add(
         "Audit record",
         problems.length === 0 ? "pass" : "fail",
-        problems.join("\n") || "Append-only, approved by a person, built, and every finding fixed or waived.",
+        problems.join("\n") || ["Append-only, approved by a person, built, and every finding fixed or waived.", ...notes].join(" "),
         "The skills write the record as the change goes: `/flagship:propose` records the approval, `/flagship:apply` the build, checks and findings. A finding needs a fixed row, or a waived row by a person with a reason. Never edit or delete a row; add one that corrects it.",
       );
     } else {
@@ -194,6 +206,19 @@ export function render({ checks, trace: traced }) {
   }
   if (traced) out.push(tracePacket(traced));
   return out.join("\n").trimEnd() + "\n";
+}
+
+/** Who opened the pull request and who approved it: { author, approvers } or { error }. */
+function prPeople(root, number) {
+  try {
+    const data = JSON.parse(execFileSync("gh", ["pr", "view", number, "--json", "author,reviews"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
+    return {
+      author: data.author?.login ?? null,
+      approvers: (data.reviews ?? []).filter((review) => review.state === "APPROVED").map((review) => review.author?.login).filter(Boolean),
+    };
+  } catch (error) {
+    return { error: String(error.stderr || error.message).trim().split("\n")[0] || "gh failed" };
+  }
 }
 
 /** Creates or updates the one gate comment on the pull request. */

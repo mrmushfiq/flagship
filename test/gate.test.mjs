@@ -131,6 +131,38 @@ if (args.includes("--paginate")) {
   assert.equal(run("gate.mjs", ["--post", packet, "--pr", "42; rm -rf /"], { env }).code, 2);
 });
 
+/** A fake gh on PATH whose "pr view" answers with this author and approvers. */
+function fakeGh(author, approvers = []) {
+  const bin = mkdtempSync(path.join(tmpdir(), "flagship-gh-"));
+  const reviews = [...approvers.map((login) => ({ author: { login }, state: "APPROVED" })), { author: { login: "bystander" }, state: "COMMENTED" }];
+  writeFileSync(path.join(bin, "gh"), `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ author: { login: author }, reviews }))});\n`);
+  chmodSync(path.join(bin, "gh"), 0o755);
+  return { PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+}
+
+test("gate --pr: an approval in the record must name who opened or approved the pull request", () => {
+  const root = builtBranch();
+  const head = git(root, ["rev-parse", "HEAD"]).trim();
+  const dir = path.join(root, CHANGE);
+  const rec = (...args) => run("record.mjs", [dir, ...args]);
+  rec("--event", "approved", "--detail", "spec, tier 2", "--who", "@dana");
+  rec("--event", "built", "--detail", "sonnet", "--who", "agent:backend-engineer", "--commit", head);
+  rec("--event", "built", "--detail", "sonnet", "--who", "agent:frontend-engineer", "--commit", head);
+  commit(root, {}, "record");
+  const gate = (env) => run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv", "--pr", "42"], { cwd: root, env });
+
+  const stranger = gate(fakeGh("someone-else", ["bystander-2"]));
+  assert.match(stranger.stdout, /\| Audit record \| ❌ fail \|/);
+  assert.match(stranger.stdout, /the approval names @dana, who neither opened pull request #42 nor approved it on GitHub/);
+
+  assert.match(gate(fakeGh("Dana")).stdout, /\| Audit record \| ✅ pass \|/, "the author, case aside, counts");
+  assert.match(gate(fakeGh("someone-else", ["dana"])).stdout, /\| Audit record \| ✅ pass \|/, "an approving reviewer counts");
+
+  const unchecked = run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv"], { cwd: root });
+  assert.match(unchecked.stdout, /\| Audit record \| ✅ pass \|/);
+  assert.equal(run("gate.mjs", ["--base", "main", "--pr", "4x"], { cwd: root }).code, 2);
+});
+
 test("the CI workflow passes branch names through the environment, not into the script", () => {
   const workflow = readFileSync(path.join(PLUGIN, "skills/init/templates/.github/workflows/flagship.yml"), "utf8");
   for (const line of workflow.split("\n").filter((line) => /^\s+run:/.test(line))) {
@@ -138,4 +170,6 @@ test("the CI workflow passes branch names through the environment, not into the 
   }
   assert.match(workflow, /name: Flagship gate/);
   assert.match(workflow, /fetch-depth: 0/);
+  assert.match(workflow, /--pr "\$PR_NUMBER" --out/, "the gate checks the record's people against the pull request");
+  assert.match(workflow, /pull_request_review:/, "an approval on GitHub runs the gate again");
 });

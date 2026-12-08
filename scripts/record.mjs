@@ -227,6 +227,39 @@ function revList(root, base, head) {
   }
 }
 
+/**
+ * The rows a pull request adds to each record file: those after the
+ * base's copy (the record is append-only, which checkRecord enforces).
+ */
+export function addedRows(root, folder, base, slice = null) {
+  const change = loadChange(folder);
+  const names = ["record.md", ...(slice ? [recordName(slice)] : (change.tasks?.slices ?? []).map((item) => recordName(item.name)))];
+  return names.flatMap((name) => {
+    const file = path.join(folder, name);
+    if (!existsSync(file)) return [];
+    const before = baseText(root, base, change.id, name);
+    const skip = before === null ? 0 : readRecord(before).length;
+    return readRecord(readFileSync(file, "utf8")).slice(skip).map((row) => ({ ...row, where: `${rel(root, folder)}/${name}` }));
+  });
+}
+
+/**
+ * Checks each person's row the pull request adds (an approval or a waiver)
+ * against GitHub: the person must have opened the pull request or approved
+ * it there. `people` is { author, approvers } from the pull request.
+ */
+export function verifyPeople(rows, people, pr) {
+  const known = new Set([people.author, ...people.approvers].filter(Boolean).map((login) => login.toLowerCase()));
+  const problems = [];
+  for (const row of rows.filter((item) => ["approved", "waived"].includes(item.event) && !isAgent(item.who))) {
+    const login = row.who.trim().match(/^@([A-Za-z0-9-]+)$/)?.[1];
+    const what = row.event === "approved" ? "approval" : "waiver";
+    if (!login) problems.push(`${row.where}:${row.line}: the ${what} names ${row.who}, which GitHub can't confirm; name the person as @login`);
+    else if (!known.has(login.toLowerCase())) problems.push(`${row.where}:${row.line}: the ${what} names @${login}, who neither opened pull request #${pr} nor approved it on GitHub. @${login} approves the pull request on GitHub (a review with "Approve"), and the gate runs again`);
+  }
+  return problems;
+}
+
 /** A record file as it was on the base branch, open or archived, or null. */
 function baseText(root, base, id, name) {
   let files = [];
