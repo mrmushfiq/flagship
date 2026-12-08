@@ -14,6 +14,36 @@ and an analyze step (from GitHub Spec Kit), and adds file ownership,
 cost tiers, owner gates, per-repo models and one state file any tool can
 resume from.
 
+## What sets it apart
+
+- **Built for regulated teams.** One setting, the `regulated` profile,
+  requires human reviewers on every high-impact area, the rule files and
+  the design docs. It keeps an audit record for every change, blocks
+  patient data (SSNs, Medicare numbers, MRNs) as agents write and again
+  in CI, and adds HIPAA Security and SOC 2 change-management principles
+  to the constitution. See [docs/profiles.md](docs/profiles.md).
+- **Approvals that hold.** An approval stores a fingerprint of the spec,
+  so an edit made afterwards fails the CI gate until the owner approves
+  again. In CI, every approval in the record must name the pull
+  request's author or someone who approved it on GitHub.
+- **File ownership.** `specs/project.md` says who owns which files and
+  which areas are high-impact, and init writes `CODEOWNERS` from it.
+  Builders stay in their own files, and the gate blocks any file no task
+  lists.
+- **Splitting work across a team.** A large change can be split into
+  slices, one per engineer, each in its own pull request and built in
+  parallel once the shared contract lands. One spec approval covers
+  every slice, and an integration branch or a feature flag keeps
+  half-built work away from users. See [docs/slicing.md](docs/slicing.md).
+- **Design docs that stay current.** When a change alters the
+  architecture, the planner updates the docs and diagrams and drafts a
+  decision record with the spec. You approve the actual text, and it
+  lands in the same pull request as the code. See
+  [docs/architecture.md](docs/architecture.md).
+- **Process sized to the change.** Four tiers, from a typo (no agents)
+  to a high-impact change (the architect reviews twice), so small fixes
+  stay cheap.
+
 **Documentation:** [docs/README.md](docs/README.md) lists every feature
 and links to the details, starting with a step-by-step walkthrough.
 
