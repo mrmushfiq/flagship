@@ -168,7 +168,7 @@ export function blockMessage(kind, { file = null, rule }) {
   const where = file ? ` in ${file}` : "";
   if (kind === "secret") {
     return [
-      `flagship guard: blocked. This looks like a real ${rule}${where}.`,
+      `flagship guard: stopped for approval. This looks like a real ${rule}${where}.`,
       "Do instead: read it from an environment variable or your secret store (process.env.API_KEY, AWS Secrets Manager, Azure Key Vault); never write a real key into code, tests or logs.",
       "If it is a fake value that only looks real: put it in a folder listed under \"Sensitive data > Allowed\" in specs/project.md. Adding a folder there is its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).",
       "If a real key was exposed: rotate it now; deleting it from the file doesn't remove it from history.",
@@ -176,7 +176,7 @@ export function blockMessage(kind, { file = null, rule }) {
   }
   if (kind === "patient") {
     return [
-      `flagship guard: blocked. This looks like patient data (${rule})${where}.`,
+      `flagship guard: stopped for approval. This looks like patient data (${rule})${where}.`,
       "Do instead: use clearly fake values, which pass the check: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900 (1900-01-01). Never copy real records into code, fixtures, snapshots or logs.",
       "If it is fake data that only looks real: put it in a folder listed under \"Sensitive data > Allowed\" in specs/project.md. Adding a folder there is its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).",
       "If real patient data was written anywhere: stop and tell your privacy or security officer; it may be a reportable breach.",
@@ -184,7 +184,7 @@ export function blockMessage(kind, { file = null, rule }) {
   }
   if (kind === "data-file") {
     return [
-      `flagship guard: blocked. ${file} is a data file (\"Sensitive data > Data files\" in specs/project.md); agents never open data dumps or exports.`,
+      `flagship guard: stopped for approval. ${file} is a data file (\"Sensitive data > Data files\" in specs/project.md); agents don't open data dumps or exports without your approval.`,
       "Do instead: work from the schema, a small fake sample in an allowed folder, or a description of the data. A person opens the file if needed.",
       "If this kind of file holds no real data: take its pattern out of \"Data files\" in specs/project.md, in its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).",
     ].join("\n");

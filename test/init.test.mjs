@@ -47,11 +47,12 @@ test("init: settings merge keeps the owner's keys and adds the plugin", () => {
   const settings = JSON.parse(readFileSync(path.join(root, ".claude", "settings.json"), "utf8"));
   assert.equal(settings.model, "sonnet");
   assert.equal(settings.permissions.allow[0], "Bash(make *)");
-  assert.equal(settings.permissions.deny.filter((rule) => rule === "Bash(git push --force *)").length, 1);
-  assert.ok(settings.permissions.deny.includes("Bash(npm run db:migrate:prod*)"));
-  assert.ok(settings.permissions.deny.includes("Read(./.env)"));
-  const ledger = JSON.parse(readFileSync(path.join(root, ".flagship", "claude-deny.json"), "utf8")).deny;
-  assert.ok(ledger.includes("Bash(npm run db:migrate:prod*)") && ledger.includes("Bash(git push * main)"), "init lists the deny rules it manages");
+  assert.deepEqual(settings.permissions.deny, ["Bash(git push --force *)"], "the owner's own deny rule stays; init adds none");
+  assert.ok(settings.permissions.ask.includes("Bash(npm run db:migrate:prod*)"));
+  assert.ok(settings.permissions.ask.includes("Read(./.env)"));
+  assert.ok(settings.permissions.ask.includes("Bash(git push * main)"));
+  const ledger = JSON.parse(readFileSync(path.join(root, ".flagship", "claude-ask.json"), "utf8")).ask;
+  assert.ok(ledger.includes("Bash(npm run db:migrate:prod*)") && ledger.includes("Bash(git push * main)"), "init lists the ask rules it manages");
   assert.ok(!ledger.includes("Read(./.env)"));
   assert.equal(run("settings.mjs", ["--root", root]).code, 0, "in step right after init");
   assert.deepEqual(settings.enabledPlugins, { "flagship@flagship": true });

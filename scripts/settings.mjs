@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Keeps the deny rules in .claude/settings.json in step with
+// Keeps the ask rules in .claude/settings.json in step with
 // specs/project.md: a push to each protected branch, and each owner-only
-// command. Only the entries Flagship wrote change; yours are kept.
+// command, where Claude Code asks the person first. Only the entries
+// Flagship wrote change; yours are kept. Deny rules Flagship 0.1.0 wrote
+// move to ask: Flagship asks, it never locks a person out.
 //
 //   node settings.mjs [--check] [--root <dir>]   what is out of step (the default)
 //   node settings.mjs --write [--root <dir>]     fix it
@@ -40,7 +42,11 @@ function main(argv) {
     console.log(`${SETTINGS} is not valid JSON; fix it first.`);
     return 1;
   }
-  const lines = [...drift.missing.map((entry) => `${write ? "added" : "missing"}: ${entry}`), ...drift.stale.map((entry) => `${write ? "removed" : "stale"}: ${entry}`)];
+  const lines = [
+    ...drift.missing.map((entry) => `${write ? "added" : "missing"}: ${entry}`),
+    ...drift.stale.map((entry) => `${write ? "removed" : "stale"}: ${entry}`),
+    ...drift.locked.map((entry) => `${write ? "moved from deny to ask" : "deny, should ask"}: ${entry}`),
+  ];
   for (const line of lines) console.log(line);
   if (lines.length === 0) console.log(`${SETTINGS} is in step with specs/project.md.`);
   else if (write) console.log(`Updated ${SETTINGS}. Commit it with the specs/project.md change.`);

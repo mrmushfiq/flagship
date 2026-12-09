@@ -33,7 +33,7 @@ test("record: an agent can't approve or waive, and a waiver needs a reason", () 
   const dir = path.join(copyFixture("spec-repo"), CHANGE);
   assert.match(rec(dir, "--event", "approved", "--detail", "spec", "--who", "agent:planner").stderr, /an approval is a person's/);
   assert.match(rec(dir, "--event", "waived", "--detail", "F1: fine", "--who", "agent:code-reviewer").stderr, /a waiver is a person's/);
-  assert.match(rec(dir, "--event", "waived", "--detail", "F1", "--who", "@owner").stderr, /names the finding and a reason/);
+  assert.match(rec(dir, "--event", "waived", "--detail", "F1", "--who", "@owner").stderr, /names the finding, or the gate check, and a reason/);
   assert.equal(rec(dir, "--event", "shipped", "--detail", "x").code, 2);
 });
 

@@ -23,12 +23,14 @@ const file = {
 
 const guard = (input) => run("guard.mjs", [], { input: JSON.stringify(input), cwd: repo });
 
+/** The guard never denies: it asks the person, and says what it records. */
 function assertBlocked(result, pattern) {
-  assert.equal(result.code, 2, `expected a block, got ${result.code}: ${result.stdout}`);
-  assert.match(result.stderr, pattern);
-  const decision = JSON.parse(result.stdout);
-  assert.equal(decision.permissionDecision, "deny");
+  assert.equal(result.code, 0, `the guard asks, it doesn't deny; got exit ${result.code}: ${result.stderr}`);
+  const output = JSON.parse(result.stdout);
+  const decision = output.hookSpecificOutput ?? output;
+  assert.equal(decision.permissionDecision, "ask", result.stdout);
   assert.match(decision.permissionDecisionReason, pattern);
+  assert.match(decision.permissionDecisionReason, /Flagship records who approved it/);
 }
 
 function assertAllowed(result) {
@@ -37,15 +39,15 @@ function assertAllowed(result) {
 }
 
 const BLOCKED_COMMANDS = [
-  ["git push origin main", /pushing to main is blocked/],
-  ["git push origin HEAD:main", /pushing to main is blocked/],
-  ["git push origin feature:refs/heads/master", /pushing to master is blocked/],
-  ["git -C . push upstream main", /pushing to main is blocked/],
-  ["npm test && git push origin main", /pushing to main is blocked/],
+  ["git push origin main", /pushing to main needs your approval/],
+  ["git push origin HEAD:main", /pushing to main needs your approval/],
+  ["git push origin feature:refs/heads/master", /pushing to master needs your approval/],
+  ["git -C . push upstream main", /pushing to main needs your approval/],
+  ["npm test && git push origin main", /pushing to main needs your approval/],
   ["git push --all origin", /--all or --mirror/],
-  ["git push --force origin flagship/x", /force pushes are blocked/],
-  ["git push -f origin flagship/x", /force pushes are blocked/],
-  ["git push origin +flagship/x", /force pushes are blocked/],
+  ["git push --force origin flagship/x", /force push without --force-with-lease/],
+  ["git push -f origin flagship/x", /force push without --force-with-lease/],
+  ["git push origin +flagship/x", /force push without --force-with-lease/],
   ["cat .env", /names \.env/],
   ["head -n 3 .env.local", /names \.env\.local/],
   ["grep KEY apps/api/.env.production", /\.env\.production/],
@@ -117,8 +119,41 @@ test("guard blocks pushes to the base and other protected branches from specs/pr
   });
   execFileSync("git", ["init", "-q", "-b", "dev"], { cwd: dev });
   const at = (command) => run("guard.mjs", [], { input: JSON.stringify(shell.claude(command, dev)), cwd: dev });
-  assertBlocked(at("git push origin dev"), /pushing to dev is blocked: it is protected .*open a pull request into dev/);
-  assertBlocked(at("git push origin HEAD:staging"), /pushing to staging is blocked/);
+  assertBlocked(at("git push origin dev"), /pushing to dev needs your approval: it is protected .*open a pull request into dev/);
+  assertBlocked(at("git push origin HEAD:staging"), /pushing to staging needs your approval/);
   assertBlocked(at("git push"), /you are on dev, which is protected/);
   assertAllowed(at("git push -u origin flagship/add-x"));
+});
+
+test("guard --after: a call the guard asked about ran, so a person approved it; it goes in the record", async () => {
+  const { gitFixture, git } = await import("./helpers.mjs");
+  const { mkdtempSync, writeFileSync, chmodSync, readFileSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const path = (await import("node:path")).default;
+  const bin = mkdtempSync(path.join(tmpdir(), "flagship-gh-"));
+  writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho dana\n");
+  chmodSync(path.join(bin, "gh"), 0o755);
+  const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  const root = gitFixture("spec-repo");
+  const after = (command) => run("guard.mjs", ["--after"], { input: JSON.stringify(shell.claude(command, root)), cwd: root, env });
+
+  // No change in flight: .flagship/approvals.md.
+  const plain = after("git push origin main");
+  assert.deepEqual(JSON.parse(plain.stdout), {}, "the after hook never decides anything");
+  const approvals = readFileSync(path.join(root, ".flagship/approvals.md"), "utf8");
+  assert.match(approvals, /^# Approvals/);
+  assert.match(approvals, /\| @dana \| allowed \| guard asked \(Bash\): pushing to main needs your approval/);
+
+  // On a change's branch: that change's record. A harmless call adds nothing.
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  after("cat .env.local");
+  after("npm test");
+  const record = readFileSync(path.join(root, "specs/changes/add-export-csv/record.md"), "utf8");
+  assert.match(record, /\| @dana \| allowed \| guard asked \(Bash\): the command names \.env\.local/);
+  assert.equal(record.match(/\| allowed \|/g).length, 1);
+  assert.ok(existsSync(path.join(root, ".flagship/approvals.md")));
+
+  // The row names the rule, never the text that may hold the secret.
+  after("echo 'AKIAIOSFODNN7EXAMPLE1' > notes.txt");
+  assert.doesNotMatch(readFileSync(path.join(root, "specs/changes/add-export-csv/record.md"), "utf8"), /AKIA/);
 });

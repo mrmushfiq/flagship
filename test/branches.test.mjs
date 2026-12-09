@@ -62,7 +62,7 @@ test("a proposal can send its pull request somewhere other than the base", () =>
   assert.equal(parseProposal("# Fix\n").target, null);
 });
 
-test("init writes the base and protected branches, and denies pushes to each", () => {
+test("init writes the base and protected branches, and asks before pushes to each", () => {
   const { root, answers, answersFile } = initFixture("nextjs-app");
   answers.branches = { base: "dev", protected: ["main", "dev", "staging"] };
   writeFileSync(answersFile, JSON.stringify(answers));
@@ -72,7 +72,7 @@ test("init writes the base and protected branches, and denies pushes to each", (
   const agents = readFileSync(path.join(root, "AGENTS.md"), "utf8");
   assert.match(agents, /No push to `main`, `master`, `dev` or `staging`/);
   assert.match(agents, /from `origin\/dev` and open the pull\nrequest into `dev`/);
-  const deny = JSON.parse(readFileSync(path.join(root, ".claude/settings.json"), "utf8")).permissions.deny;
+  const deny = JSON.parse(readFileSync(path.join(root, ".claude/settings.json"), "utf8")).permissions.ask;
   assert.ok(deny.includes("Bash(git push * dev)"));
   assert.ok(deny.includes("Bash(git push * *:staging)"));
   assert.ok(deny.includes("Bash(git push * main)"));
