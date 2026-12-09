@@ -44,6 +44,10 @@ resume from.
   to a high-impact change (the architect reviews twice), so small fixes
   stay cheap.
 
+**See it run:** [an end-to-end example](examples/clinic-reminders/README.md)
+on a sample clinic app, from setup to a merged feature, with every pull
+request public.
+
 **Documentation:** [docs/README.md](docs/README.md) lists every feature
 and links to the details, starting with a step-by-step walkthrough.
 
