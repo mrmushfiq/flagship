@@ -152,7 +152,11 @@ One screen:
 - every word of `copy.md` in full (the owner approves copy by reading
   it),
 - the requirements with their scenarios, briefly,
-- the tasks by role, and any model escalation; for a sliced change, the
+- the tasks by role, and the model and effort each builder will run on,
+  copied from `models.mjs --change <folder>` (each role's `model` and
+  `effort`), never worked out by hand. If you or the owner want a builder
+  on another model, write it in proposal.md's Models so `models.mjs`
+  resolves it, and run it again; for a sliced change, the
   slices with owner, assignee and what each waits for, and the merge
   mode (integration branch or flag),
 - the architecture: "No change", or each design doc the change edits as
@@ -165,13 +169,15 @@ One screen:
   approving (the security reviewer never does).
 
 Update the change's row in `specs/state.md` to "your approval". Then ask:
-- **Approve and build** (recommended): set `**Status:** Approved <date>
+- **Approve** (recommended): set `**Status:** Approved <date>
   by owner` in `proposal.md`, record it (`record.mjs <folder> --event
   approved --detail "spec, tier <n>" --who me`, which names the owner by
   their GitHub login and adds the spec's fingerprint, so the gate fails if
   the spec changes after this), set each decision record the change adds
-  to `**Status:** Accepted`, then run `/flagship:apply <id>` at once. Approval
-  covers building, the pull request and its review.
+  to `**Status:** Accepted`. Then tell the owner to type
+  `/flagship:apply <id>` to start the build: only a person can start
+  it, so never say you will. Approval covers building, the pull request
+  and its review.
 - **Change something**: make the change through whoever wrote the file,
   rerun Analyze, and ask again.
 - **Stop for now**: the change stays in `specs/state.md` as waiting on

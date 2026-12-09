@@ -112,14 +112,16 @@ the items under Next in `specs/state.md`.
 
 You see one screen: the tier and why, **where the pull request will go**
 ("pull request into `dev`"), what will change, every word of `copy.md`,
-the requirements, the tasks by role, any stronger model a builder will
-use, the architecture ("No change", or each design doc's diff and any new
+the requirements, the tasks by role, the model and effort each builder will
+run on (from `models.mjs`, so it is what will actually launch), the architecture ("No change", or each design doc's diff and any new
 decision record), and the `spec-lint` result. Then:
 
-- **Approve and build** (recommended). `proposal.md` gets
+- **Approve** (recommended). `proposal.md` gets
   `**Status:** Approved <date> by owner`, the audit record gets an
-  `approved` row with your GitHub login and the spec's fingerprint, any
-  new decision record becomes Accepted, and building starts at once.
+  `approved` row with your GitHub login and the spec's fingerprint, and
+  any new decision record becomes Accepted. You then type
+  `/flagship:apply <id>` to start the build; an agent can't start it for
+  you.
 - **Change something**: the change goes back to whoever wrote that
   part, Analyze runs again, and you're asked again.
 - **Stop for now**: the change waits in `specs/state.md`.
