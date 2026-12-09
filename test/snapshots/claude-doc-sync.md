@@ -32,7 +32,11 @@ not edit files.
    names that no longer exists, a "Last verified" date older than 180
    days, a decision record misnamed or with no Status. For the last few
    merged changes whose `design.md` listed design docs, check the docs on
-   `main` say what the design said they would.
+   `main` say what the design said they would. How `## Architecture` in
+   `specs/project.md` lists docs: every `.md` under its `Folder:` is
+   current with no table row, and the table lists only docs kept
+   elsewhere (or marked reference). An empty table is normal; never
+   report a doc in the folder as missing from the table.
 
 ## Report
 
