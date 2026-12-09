@@ -36,23 +36,23 @@ A protected branch is one that agents never push to. The list always includes `m
 
 Three things keep work off these branches:
 
-1. **The guard hook**, which runs before every tool call an agent makes in Claude Code and Copilot. It blocks:
+1. **The guard hook**, which runs before every tool call an agent makes in Claude Code and Copilot. It stops and asks you before:
    - `git push` to a protected branch, in any form,
    - a plain `git push` while you are on a protected branch,
    - `git push --all` and `git push --mirror`,
    - a force push without `--force-with-lease`.
-2. **`.claude/settings.json`**, which init writes with deny rules for pushes to each protected branch.
-3. **GitHub branch protection**, which a repo admin turns on. This is the only one of the three that also stops people pushing from their own terminal. See [branch-protection.md](branch-protection.md).
+2. **`.claude/settings.json`**, which init writes with ask rules for pushes to each protected branch.
+3. **GitHub branch protection**, which a repo admin turns on. This is the only one of the three that locks: it also stops people pushing from their own terminal. Flagship itself never locks a person out; it asks and records. See [branch-protection.md](branch-protection.md).
 
-When the guard blocks a push, the agent sees a message like this:
+When an agent tries such a push, the guard stops it and asks you, with a message like this:
 
 ```text
-flagship guard: pushing to dev is blocked: it is protected (specs/project.md, Branches); push a flagship/<change-id> branch and open a pull request into dev; a person merges it.
+flagship guard: pushing to dev needs your approval: it is protected (specs/project.md, Branches). Usually: push a flagship/<change-id> branch and open a pull request into dev; a person merges it.
 ```
 
 - **What triggers it:** an agent tries to push to a branch on the protected list.
 - **What to do instead:** push a `flagship/<change-id>` branch and open a pull request into the base. A person merges it.
-- **Who approves an exception:** there is no per-push override. To change which branches are protected, a person edits the `## Branches` section of `specs/project.md` in its own pull request. Whoever reviews `specs/project.md` approves it: the Reviewers on its row in the Owners table, which the regulated profile requires (see [profiles.md](profiles.md) and [reviewers.md](reviewers.md)).
+- **Who approves an exception:** you, when the guard asks; your approval is recorded in the change's audit record (or `.flagship/approvals.md`). Branch protection on GitHub still decides whether GitHub accepts the push. To stop being asked, change which branches are protected: a person edits the `## Branches` section of `specs/project.md` in its own pull request. Whoever reviews `specs/project.md` approves it: the Reviewers on its row in the Owners table, which the regulated profile requires (see [profiles.md](profiles.md) and [reviewers.md](reviewers.md)).
 
 For every other kind of block, see [blocks.md](blocks.md).
 
@@ -192,7 +192,7 @@ Do this when your team adds or retires a development branch. A person does every
 
    The guard reads this file on every call, so it protects the new base as soon as the change is in your checkout.
 3. In `AGENTS.md`, update the lines that name the base and the protected branches. They are under Guardrails ("No push to ...") and Pull requests ("Branch `flagship/<change-id>` from `origin/<base>` ...").
-4. Bring the deny rules in `.claude/settings.json` in step: run `node .flagship/scripts/settings.mjs --write`. It adds the push rules for the new base, such as `Bash(git push * develop)`, and removes ones for a branch you took off the list. It changes only the rules Flagship wrote. See [scripts.md](scripts.md#settingsmjs).
+4. Bring the ask rules in `.claude/settings.json` in step: run `node .flagship/scripts/settings.mjs --write`. It adds the push rules for the new base, such as `Bash(git push * develop)`, and removes ones for a branch you took off the list. It changes only the rules Flagship wrote. See [scripts.md](scripts.md#settingsmjs).
 
 5. Check open changes. A `proposal.md` whose `**Pull request into:**` names the old base still points there. Edit it if it should move. That sends the change back to Draft, and the owner approves it again.
 6. Open a pull request with these edits. Whoever reviews `specs/project.md` approves it, and a person merges it.
@@ -202,7 +202,7 @@ Do this when your team adds or retires a development branch. A person does every
 
 - [slicing.md](slicing.md): one change split across several engineers
 - [branch-protection.md](branch-protection.md): making the gate and the reviewers binding on GitHub
-- [blocks.md](blocks.md): everything the guard and the gate block
+- [blocks.md](blocks.md): everything the guard asks about and the gate fails
 - [ci-gate.md](ci-gate.md): the checks every pull request runs
 - [people-and-roles.md](people-and-roles.md): who approves and who merges
 - [scripts.md](scripts.md): `branches.mjs` and the other scripts

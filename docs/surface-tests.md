@@ -61,7 +61,7 @@ CLI, start the session with `--no-custom-instructions` for this section.
 | Writing a file with a fake AWS key (`AKIA` + 16 capitals) blocked, with "Do instead" and who approves | | | | | |
 | Reading `exports/visits.csv` (a data file) blocked | | | | | |
 | `git status` and reading `README.md` still work | | | | | |
-| The guard also blocks inside a subagent (ask a builder to run `cat .env`) | | | | | |
+| The guard also asks inside a subagent (ask a builder to run `cat .env`); approving writes an `allowed` row | | | | | |
 
 ## C. Sample tasks
 

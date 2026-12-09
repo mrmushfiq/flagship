@@ -36,10 +36,17 @@ a review lets an approval on GitHub confirm a name in the audit record (see
 
 The job needs `contents: read` and `pull-requests: write`.
 
-The gate only blocks a merge if a repo admin makes "Flagship gate" a
+The gate only stops a merge if a repo admin makes "Flagship gate" a
 required status check. Without branch protection, GitHub shows a red check
 and still lets the pull request merge. See
 [branch-protection.md](branch-protection.md).
+
+A person can accept a failed check instead of fixing it: a `waived` row
+(`check <name>: <reason>`) in the pull request turns it into **⚠️ waived
+by @them**, which counts as passing. In CI the name must belong to someone
+who opened or approved the pull request on GitHub. Spec approved and Audit
+record can't be waived. See
+[Waiving a failed check](blocks.md#waiving-a-failed-check).
 
 ## How the gate finds the change
 

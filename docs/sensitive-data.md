@@ -11,7 +11,7 @@ There are two checks. They use the same rules.
 
 | Check | Runs | Reads | Result |
 |---|---|---|---|
-| The guard | On your machine, before every agent tool call, in Claude Code and Copilot CLI (subagents too) | The text an agent writes into a file, and every shell command an agent runs | Blocks the call before it happens |
+| The guard | On your machine, before every agent tool call, in Claude Code and Copilot CLI (subagents too) | The text an agent writes into a file, and every shell command an agent runs | Stops the call and asks you; your yes is recorded |
 | The CI gate | On every pull request, in GitHub Actions (the "Sensitive data" check) | Every line the pull request adds | Fails the check |
 
 The guard only sees what an agent does. It does not see what you type in
@@ -133,8 +133,8 @@ has it.
 3. Push the fix. The gate passes when no added line holds the key.
 4. Tell whoever owns security for the repo that the old key was exposed,
    and since when. They decide whether to rewrite the branch history.
-   Rewriting history is a person's job: the guard blocks agents from
-   force pushes.
+   Rewriting history is a person's job: the guard asks before any agent
+   force push.
 
 ## Patient data
 
@@ -143,7 +143,7 @@ Patient data rules apply when Patient data is `block` or `warn`. With
 
 | Mode | The guard | The CI gate |
 |---|---|---|
-| `block` | Blocks the write or command | Fails the "Sensitive data" check |
+| `block` | Stops the write or command and asks you | Fails the "Sensitive data" check |
 | `warn` | Lets it through, with a warning | A note for the reviewer, not a failure |
 | `off` | Nothing | Nothing |
 
@@ -218,7 +218,7 @@ such as `*.dump`, matches at any depth.
 
 The guard checks every path an agent's file tool names, and every word of
 a shell command that contains a `.` or a `/`. So `pg_restore prod.dump`
-and `head -5 exports/visits.csv` are blocked.
+and `head -5 exports/visits.csv` stop and ask first.
 
 **What you see:**
 
@@ -255,21 +255,21 @@ Adding a folder is its own pull request that changes "Sensitive data" in
 Commands listed under `## Owner-only commands` in `specs/project.md` are
 for a person to run, never an agent: production migrations,
 `terraform apply`, deploys, anything that connects to a production
-database. The guard blocks an agent's command when it contains a listed
-command (extra spaces don't matter):
+database. The guard stops an agent's command and asks you when it
+contains a listed command (extra spaces don't matter):
 
 ```text
-flagship guard: "npm run db:migrate:prod" is owner-only (specs/project.md); ask the owner to run it.
+flagship guard: "npm run db:migrate:prod" is owner-only (specs/project.md): the owner runs it, or approves this call.
 ```
 
 **Do instead.** The agent writes the change and its rollback. The owner
 runs the command.
 
-**Exception.** None for agents. To change the list, open a pull request
-that changes `## Owner-only commands` in `specs/project.md`; whoever reviews
-`specs/project.md` approves it. `/flagship:init` also wrote a deny rule for each
-command it was given into `.claude/settings.json`; if you take a command
-off the list, take its deny rule out of that file too.
+**Exception.** Approve the call when the guard asks; it's recorded. To
+change the list, open a pull request that changes `## Owner-only commands`
+in `specs/project.md`; whoever reviews `specs/project.md` approves it. In
+the same pull request run `node .flagship/scripts/settings.mjs --write`,
+which keeps the ask rules in `.claude/settings.json` in step.
 
 If `specs/project.md` can't be found, the guard can't read the list and
 warns: `flagship guard: no specs/project.md found, so owner-only commands are not checked`.

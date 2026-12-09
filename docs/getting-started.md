@@ -157,7 +157,7 @@ detected.
 4. **Owner-only commands, secret files and the profile.**
    - Owner-only commands are commands no agent may run: production
      migrations, deploys, `terraform apply`, anything that connects to a
-     production database. The guard hook blocks them.
+     production database. The guard hook asks you before an agent runs one.
    - Secret files default to `.env` and `.env.local`.
    - **Profile**: `standard` (recommended for most repos) or `regulated`
      (for healthcare and other audited code: human reviewers required on
@@ -261,7 +261,8 @@ answers. Then it runs the same command without `--dry-run`.
 | `specs/security/` | Security checklists: `README.md`, `hipaa.md`, `internal.md`, `cloud.md`, `public.md` | Regulated, or when you gave a deployment type |
 | `docs/architecture/overview.md` | A starter design doc: context diagram, components, data flow, where it runs | When the repo has no current design doc |
 | `docs/decisions/README.md` | The decision record format (in your existing ADR folder, if you have one) | When missing |
-| `.flagship/claude-deny.json` | The deny rules Flagship manages in `.claude/settings.json`, so `settings.mjs` can keep them in step | Always |
+| `.flagship/claude-ask.json` | The ask rules Flagship manages in `.claude/settings.json`, so `settings.mjs` can keep them in step | Always |
+| `.flagship/approvals.md` | A person's approvals made outside a change: guarded calls they let through, and gate waivers on tier-0 pull requests | Once someone approves one |
 | `.github/PULL_REQUEST_TEMPLATE.md` | The pull request template | Only if you have none |
 | `.github/workflows/flagship.yml` | The CI gate: runs on every pull request and posts the review packet as one comment | Always |
 | `.flagship/scripts/` | Copies of Flagship's scripts, which the CI gate runs | Always |
@@ -284,12 +285,13 @@ Some details worth knowing:
     `git add` and `git commit`, pushes to `flagship/*` branches,
     `gh pr create`, and Flagship's scripts;
   - `ask`: merging (`gh pr merge`), `git push --force-with-lease`,
-    `git worktree remove` and package installs;
-  - `deny`: reading your secret files, `cat .env*`, pushes to protected
-    branches, force pushes, and your owner-only commands. When the
-    protected branches or owner-only commands change later,
+    `git worktree remove`, package installs, and also reading your secret
+    files, `cat .env*`, pushes to protected branches, force pushes, and
+    your owner-only commands. Init writes no `deny` rules: Flagship asks,
+    it never locks you out (GitHub's branch protection does the locking).
+    When the protected branches or owner-only commands change later,
     `node .flagship/scripts/settings.mjs --write` brings these in step.
-    Init lists the rules it manages in `.flagship/claude-deny.json`.
+    Init lists the rules it manages in `.flagship/claude-ask.json`.
 - **Regulated: the rule files get their own Owners rows.** Each of
   `specs/project.md`, `specs/constitution.md`, `.github/CODEOWNERS`,
   `.github/workflows/**` and `.flagship/**` gets a row with the rule-file

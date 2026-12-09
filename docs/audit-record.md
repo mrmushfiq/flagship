@@ -35,7 +35,7 @@ delete one. The CI gate checks that rows are only added.
 |---|---|
 | When (UTC) | The time the row was added, in UTC: `YYYY-MM-DD HH:MM`. |
 | Who | A person as `@login`, or an agent as `agent:<role>`. |
-| Event | One of the nine events below. |
+| Event | One of the ten events below. |
 | Detail | One line. Some events need a set form, below. |
 | Commit | A commit, when the row is about one (for example the branch head after a build). Empty otherwise. |
 
@@ -80,7 +80,8 @@ built is an agent's row: --who agent:<role>
 | `review` | A checker agent returns its summary. | An agent | The summary |
 | `finding` | A checker reports a blocking or should-fix finding. | An agent | `F<n> [<severity>] <role>: <one line>` |
 | `fixed` | A fix round for a finding lands. | A person or an agent | Starts with the finding id (`F1`); Commit is the fix |
-| `waived` | The owner declines to fix a finding. | A person | `F<n>: <reason>` |
+| `waived` | The owner declines to fix a finding, or accepts a failed gate check. | A person | `F<n>: <reason>`, or `check <gate check>: <reason>` ([Waiving a failed check](blocks.md#waiving-a-failed-check)) |
+| `allowed` | A person approves a call the guard asked about. The guard's after-call hook writes it. | A person | The rule, never the command's text: `guard asked (Bash): pushing to dev needs your approval ...` |
 | `note` | Anything else worth keeping, such as a correction. | A person or an agent | Free text |
 
 A record with one row of each event:

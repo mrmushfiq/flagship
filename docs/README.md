@@ -47,7 +47,7 @@ Each feature in a line, with its page.
 | Branch protection | The repo admin's one-time step that makes the gate and reviewers binding | [Branch protection](branch-protection.md) |
 | Branches | Work branches from your base (`dev`, say), pull requests go into it, hotfixes can target `main`; Flagship offers to switch your checkout | [Branches](branches.md) |
 | Slicing | Split one change across several engineers, each with their own pull request, against one approved spec | [Slicing](slicing.md) |
-| Sensitive data | Secrets, patient-like data and data files are blocked as agents write and in CI; fake values pass | [Sensitive data](sensitive-data.md) |
+| Sensitive data | Secrets, patient-like data and data files stop the agent and ask you as it writes, and fail in CI; fake values pass | [Sensitive data](sensitive-data.md) |
 | Audit record | `record.md` per change: who approved, which agent and model built it, what checked it, how each finding ended | [The audit record](audit-record.md) |
 | Design docs | One current picture of how the system is built, with diagrams and decision records; the planner updates it with the spec when a change alters the architecture, and you approve the actual text | [Design docs and architecture](architecture.md) |
 | Security review | Deployment types, checklists (HIPAA, internal, cloud, public), a threat model for sensitive changes, constitution packs | [Security review](security-review.md) |
@@ -84,8 +84,9 @@ What Flagship holds to, in plain words. Each links to the detail.
    and a pull request changes only the files its tasks list. ([The CI gate](ci-gate.md))
 4. Nobody pushes to `main`, `master`, the base branch or another
    protected branch; changes go through pull requests. ([Branches](branches.md))
-5. Secrets are always blocked. Patient-like data is blocked in the
-   Regulated profile. Data dumps and exports are never opened. ([Sensitive data](sensitive-data.md))
+5. Secrets always stop an agent and fail the gate. Patient-like data does
+   too in the Regulated profile. Agents don't open data dumps or exports
+   without a person's yes. ([Sensitive data](sensitive-data.md))
 6. Production commands (migrations, deploys, infrastructure applies) are
    run by people, never agents. ([What blocks](blocks.md))
 7. Every pull request passes the Flagship gate and a code owner's
@@ -94,12 +95,18 @@ What Flagship holds to, in plain words. Each links to the detail.
    same pull request, and you approve the actual text with the spec. ([Design docs](architecture.md))
 9. In the Regulated profile, every change keeps an append-only record,
    and sensitive changes get a threat model a person signs off. ([The audit record](audit-record.md), [Security review](security-review.md))
-10. Exceptions live in `specs/project.md`, never in an inline comment, and
-    each one is its own pull request approved by whoever reviews `specs/project.md`. ([What blocks](blocks.md))
+10. Standing exceptions live in `specs/project.md`, never in an inline
+    comment, and each one is its own pull request approved by whoever
+    reviews `specs/project.md`. A one-off exception is a person's yes when
+    the guard asks, or a waiver of a failed gate check, and both are
+    recorded. ([What blocks](blocks.md))
+11. Flagship never locks a person out: it warns, or asks and records.
+    Locking is GitHub's branch protection.
 
 The CI gate plus branch protection are the real control. The guard hook
-and settings on each laptop are early warnings: they stop most mistakes
-before a pull request, but only where the plugin is installed.
+and settings on each laptop are early warnings: they stop and ask before
+most mistakes reach a pull request, but only where the plugin is
+installed.
 
 ## Commands at a glance
 
