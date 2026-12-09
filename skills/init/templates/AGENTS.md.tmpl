@@ -1,0 +1,47 @@
+# {{project}}
+
+{{product}}
+
+**Start here:** read `specs/state.md` for where things stand. The
+constitution is `specs/constitution.md`; it wins over every spec, brief
+and agent. How the system is built is in `{{architectureFolder}}/` and the
+other current docs under "## Architecture" in `specs/project.md`; read
+the ones your task needs. A doc marked reference is history, not how the
+code works today.
+
+## Stack
+
+{{stack}}
+
+## Checks
+
+| Check | Command |
+|---|---|
+{{commands}}
+
+Full check before a pull request: {{fullCheck}}.
+
+**Ports in worktrees.** A dev server or browser test in a worktree uses
+a free port, never the default: pick one from {{portRange}}, check it is
+free (`lsof -ti tcp:<port>` prints nothing), pass it in, and stop the
+server when done.
+
+## Guardrails
+
+- Never print, log or commit secrets. Never read {{secretFiles}}.
+- Don't query production data.
+- No push to {{protectedList}}. Work on a `flagship/<change-id>` branch
+  and open a pull request. Only the owner merges.
+- No new dependency without a one-line justification in the pull request.
+{{ownerOnlyLine}}
+
+## Pull requests
+
+Branch `flagship/<change-id>` from `origin/{{base}}` and open the pull
+request into `{{base}}` (`gh pr create --base {{base}}`). Fill in
+`.github/PULL_REQUEST_TEMPLATE.md`. Commit messages are imperative and
+say why.
+
+Work goes through specs and agents: `specs/README.md` is the process,
+`specs/project.md` the owners, models and role notes, and this file the
+facts every agent needs.

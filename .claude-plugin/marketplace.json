@@ -1,0 +1,12 @@
+{
+  "name": "flagship",
+  "owner": { "name": "Mushfiq Rahman" },
+  "metadata": { "description": "Flagship: a spec-driven agent crew for Claude Code and GitHub Copilot." },
+  "plugins": [
+    {
+      "name": "flagship",
+      "source": "./",
+      "description": "A spec-driven agent crew: constitution, specs, builders and checkers, owner gates, cost tiers."
+    }
+  ]
+}
