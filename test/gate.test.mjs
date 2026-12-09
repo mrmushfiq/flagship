@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync, chmodSync, renameSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { run, gitFixture, git, commit, PLUGIN } from "./helpers.mjs";
+import { run, gitFixture, git, commit, PLUGIN, SLICED } from "./helpers.mjs";
 
 const CHANGE = "specs/changes/add-export-csv";
 
@@ -100,6 +100,20 @@ test("gate: an approved, complete change passes every check", () => {
   assert.match(text, /\| Spec approved \| ✅ pass \|/);
   assert.match(text, /\| Approved copy \| ✅ pass \|/);
   assert.match(text, /\| Trace \| ✅ pass \|/);
+});
+
+test("gate: a slice skips the copy check; the final pull request runs it", () => {
+  const root = gitFixture("spec-repo");
+  writeFileSync(path.join(root, CHANGE, "tasks.md"), SLICED);
+  const design = path.join(root, CHANGE, "design.md");
+  writeFileSync(design, readFileSync(design, "utf8").replace("## Contracts\n\nNone.\n", "## Contracts\n\n`ExportRow` in `src/server/export/types.ts`.\n"));
+  commit(root, {}, "slice the change");
+  git(root, ["switch", "-qc", "flagship/add-export-csv.backend"]);
+  commit(root, { "src/server/export/csv.test.ts": "test('exports one row per task')\n", "src/server/export/csv.ts": "export const csv = 1;\n" });
+  const slice = run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv.backend"], { cwd: root });
+  assert.match(slice.stdout, /\| Approved copy \| – skipped \|/, slice.stdout);
+  const final = run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv"], { cwd: root });
+  assert.match(final.stdout, /\| Approved copy \| ❌ fail \|/, "the button's words aren't in yet");
 });
 
 test("gate: a spec that isn't approved fails, and says how to fix it", () => {

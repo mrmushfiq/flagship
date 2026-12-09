@@ -149,7 +149,11 @@ export function gate(root, project, { base, head, headRef, pr = null }) {
       add("Audit record", "skip", "Not required outside the regulated profile, and this change has none.");
     }
     const copy = path.join(folder, "copy.md");
-    if (existsSync(copy)) {
+    if (slice && existsSync(copy)) {
+      // A slice carries part of the change: the strings can arrive in a
+      // later slice. The final pull request into the base checks them all.
+      add("Approved copy", "skip", `Slice ${slice}: the approved copy is checked on the final pull request into ${project.branches.base}, once every slice has merged.`);
+    } else if (existsSync(copy)) {
       const result = script("check-copy.mjs", [copy, "--root", root]);
       add("Approved copy", result.code === 0 ? "pass" : "fail", result.output, "Use the approved words from `copy.md` exactly, or change `copy.md` and get the owner's yes for the new words.");
     } else {

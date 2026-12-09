@@ -305,7 +305,9 @@ regulated profile.
 
 ### 7. Approved copy
 
-**What it checks.** Runs only when the change has `copy.md`.
+**What it checks.** Runs only when the change has `copy.md`, and not on a
+slice's pull request: strings can arrive in a later slice, so the final
+pull request into the base branch checks them all.
 `check-copy.mjs` checks that every string in the Text column of "Strings"
 and every paragraph under "Long text" appears in the paths listed under
 "Copy sources" in `specs/project.md` (test files skipped). It ignores
