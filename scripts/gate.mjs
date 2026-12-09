@@ -18,7 +18,15 @@
 // check-copy when it has copy.md; and the trace (every changed file has an
 // owner and a task, every requirement a test). A pull request with no
 // change folder is tier 0: the spec, record and copy checks are skipped.
-// Exit 0: every check passed. 1: a check failed. 2: usage error.
+//
+// Flagship doesn't lock a person out. A person can accept a failed check
+// with a waiver row (`record.mjs ... --event waived --detail "check <name>:
+// <reason>"`, or `record.mjs --approvals ...` with no change folder); the
+// check shows as waived, by whom and why. With --pr the waiver must name
+// someone who opened or approved the pull request on GitHub. Spec approved
+// and Audit record can't be waived: they are the approval and its record.
+// Whether a red gate stops a merge is GitHub's branch protection.
+// Exit 0: every check passed or was waived. 1: a check failed. 2: usage error.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -29,7 +37,7 @@ import { loadChange, changeIdOf } from "./lib/change.mjs";
 import { git, refExists, changedFiles } from "./lib/git.mjs";
 import { trace, packet as tracePacket, defaultBase, findChangeFolder } from "./trace.mjs";
 import { scan, report as scanReport } from "./scan.mjs";
-import { checkRecord, recordName, fingerprintProblem, addedRows, verifyPeople } from "./record.mjs";
+import { checkRecord, recordName, fingerprintProblem, addedRows, verifyPeople, readRecord, APPROVALS } from "./record.mjs";
 import { addedLines } from "./lib/git.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -68,8 +76,69 @@ function main(argv) {
   return result.checks.some((check) => check.status === "fail") ? 1 : 0;
 }
 
-/** Runs every check. Returns { checks, trace }. */
+/** Runs every check, then applies a person's waivers. Returns { checks, trace, approvals }. */
 export function gate(root, project, { base, head, headRef, pr = null }) {
+  const result = runChecks(root, project, { base, head, headRef, pr });
+  const { folder, slice } = fileAt(root, base, "specs/project.md") ? locateChange(root, base, head, headRef) : { folder: null, slice: null };
+  const rows = folder ? addedRows(root, folder, base, slice) : addedApprovals(root, base);
+  result.approvals = applyWaivers(result.checks, rows, pr);
+  return result;
+}
+
+const UNWAIVABLE = ["spec approved", "audit record"];
+
+/**
+ * Waived rows of the form "check <name>: <reason>" turn that failed check
+ * into "waived". Returns notes for the reviewer: each waiver, and each call
+ * a person let through when the guard asked.
+ */
+function applyWaivers(checks, rows, pr) {
+  const notes = [];
+  for (const row of rows.filter((item) => item.event === "waived")) {
+    const match = row.detail.match(/^check\s+(.+?)\s*:\s*(\S.*)$/i);
+    if (!match) continue;
+    const [, name, reason] = match;
+    const check = checks.find((item) => item.name.toLowerCase() === name.trim().toLowerCase());
+    const where = `${row.where}:${row.line}`;
+    if (!check) {
+      notes.push(`${where}: ${row.who} waived "${name}", which isn't a gate check (${checks.map((item) => item.name).join(", ")})`);
+      continue;
+    }
+    if (UNWAIVABLE.includes(check.name.toLowerCase())) {
+      if (check.status === "fail") check.detail = `${check.detail}\n${where}: ${check.name} can't be waived: it is the owner's approval and its record. ${check.fix ?? ""}`.trim();
+      continue;
+    }
+    if (check.status !== "fail") continue;
+    const problems = pr && !pr.error ? verifyPeople([row], pr, pr.number) : [];
+    if (problems.length > 0) {
+      check.detail = `${check.detail}\nThe waiver doesn't count yet: ${problems.join("; ")}`;
+      continue;
+    }
+    check.status = "waived";
+    check.waiver = { who: row.who, reason, where, unchecked: !pr };
+    notes.push(`${check.name}: failed, and ${row.who} waived it (${where}): ${reason}${pr ? "" : " (not checked against GitHub: no --pr)"}`);
+  }
+  for (const row of rows.filter((item) => item.event === "allowed")) {
+    notes.push(`${row.who} approved a call the guard asked about (${row.where}:${row.line}): ${row.detail.replace(/^guard asked \([^)]*\):\s*/, "")}`);
+  }
+  return notes;
+}
+
+/** The rows a tier-0 pull request adds to .flagship/approvals.md. */
+function addedApprovals(root, base) {
+  const file = path.join(root, APPROVALS);
+  if (!existsSync(file)) return [];
+  let before = null;
+  try {
+    before = git(root, ["show", `${base}:${APPROVALS}`]);
+  } catch {
+    before = null;
+  }
+  const skip = before === null ? 0 : readRecord(before).length;
+  return readRecord(readFileSync(file, "utf8")).slice(skip).map((row) => ({ ...row, where: APPROVALS }));
+}
+
+function runChecks(root, project, { base, head, headRef, pr = null }) {
   const checks = [];
   const add = (name, status, detail, fix = null, notes = []) => checks.push({ name, status, detail, fix, notes });
   const script = (name, args) => {
@@ -130,7 +199,13 @@ export function gate(root, project, { base, head, headRef, pr = null }) {
     );
     const lint = script("spec-lint.mjs", [folder, "--root", root]);
     add("Spec lint", lint.code === 0 ? "pass" : "fail", lint.output, "Fix each finding in the change folder; the owner approves the spec again if its meaning changed.");
-    const hasRecord = existsSync(path.join(folder, "record.md")) || (slice && existsSync(path.join(folder, recordName(slice))));
+    // A record with only a person's waivers or guard approvals isn't an
+    // audit trail the change opted into (outside the regulated profile).
+    const trail = (name) => {
+      const file = path.join(folder, name);
+      return existsSync(file) && readRecord(readFileSync(file, "utf8")).some((row) => !["waived", "allowed", "note"].includes(row.event));
+    };
+    const hasRecord = trail("record.md") || (slice && trail(recordName(slice)));
     if (project.profile === "regulated" || hasRecord) {
       const problems = checkRecord(root, folder, { base, head, slice, fingerprint: false });
       // Who: the names in the record are text; GitHub's view of the pull
@@ -195,22 +270,33 @@ function locateChange(root, base, head, headRef) {
   return { folder: findChangeFolder(root, id), slice };
 }
 
-export function render({ checks, trace: traced }) {
-  const icon = { pass: "✅ pass", fail: "❌ fail", skip: "– skipped" };
+export function render({ checks, trace: traced, approvals = [] }) {
+  const icon = { pass: "✅ pass", fail: "❌ fail", skip: "– skipped", waived: "⚠️ waived" };
   const failed = checks.filter((check) => check.status === "fail");
+  const waived = checks.filter((check) => check.status === "waived");
   const out = [MARKER, "## Flagship gate", ""];
-  out.push(failed.length === 0 ? "Every check passed." : `${failed.length} check${failed.length === 1 ? "" : "s"} failed. Each says how to fix it below.`, "");
-  out.push("| Check | Result |", "|---|---|", ...checks.map((check) => `| ${check.name} | ${icon[check.status]} |`), "");
-  const notes = checks.flatMap((check) => check.notes ?? []);
+  const summary = failed.length === 0 ? (waived.length === 0 ? "Every check passed." : `Every check passed or was waived by a person (${waived.length} waived).`) : `${failed.length} check${failed.length === 1 ? "" : "s"} failed. Each says how to fix it below, or a person can waive it.`;
+  out.push(summary, "");
+  out.push("| Check | Result |", "|---|---|", ...checks.map((check) => `| ${check.name} | ${icon[check.status]}${check.waiver ? ` by ${check.waiver.who}` : ""} |`), "");
+  const notes = [...checks.flatMap((check) => check.notes ?? []), ...(approvals ?? [])];
   if (notes.length > 0) out.push("**For the reviewer to judge** (not failures):", "", ...notes.map((note) => `- ${note}`), "");
   for (const check of failed) {
     out.push(`<details open><summary><b>${check.name}</b>: what failed and how to fix it</summary>`, "", "```text", check.detail || "(no output)", "```", "");
     if (check.fix) out.push(`**How to fix:** ${check.fix}`, "");
+    out.push(`**Or accept it:** a person waives it with a reason, recorded in the pull request: ${WAIVE_HOW(check.name)}`, "");
     out.push("</details>", "");
+  }
+  for (const check of waived) {
+    out.push(`<details><summary><b>${check.name}</b>: waived by ${check.waiver.who}: ${check.waiver.reason}</summary>`, "", "```text", check.detail || "(no output)", "```", "", "</details>", "");
   }
   if (traced) out.push(tracePacket(traced));
   return out.join("\n").trimEnd() + "\n";
 }
+
+const WAIVE_HOW = (name) =>
+  UNWAIVABLE.includes(name.toLowerCase())
+    ? "not this one: it is the owner's approval and its record."
+    : `\`node .flagship/scripts/record.mjs <change-folder> --event waived --detail "check ${name}: <reason>"\` (with no change folder: \`record.mjs --approvals ...\`), committed. With branch protection, the person must also have opened or approved the pull request on GitHub.`;
 
 /** Who opened the pull request and who approved it: { author, approvers } or { error }. */
 function prPeople(root, number) {

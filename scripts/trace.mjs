@@ -83,6 +83,7 @@ export function trace(root, project, { base, head, folder, slice: sliceName = nu
     (change && changeIdOf(file) === change.id) ||
     docs.has(file) ||
     file === "specs/state.md" ||
+    file === ".flagship/approvals.md" ||
     [...capabilities].some((capability) => file === `specs/${capability}/spec.md`);
   const allTasks = change?.tasks?.tasks ?? [];
   const tasks = slice ? allTasks.filter((task) => task.slice === slice.name) : allTasks;

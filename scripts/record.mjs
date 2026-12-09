@@ -9,6 +9,9 @@
 //   node record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>]
 //       Appends a row. --who: a person as @login (default: you, from gh,
 //       else git config user.name), or an agent as agent:<role>.
+//   node record.mjs --approvals --event waived --detail "check <name>: <reason>" [--who <who>] [--root <dir>]
+//       A person's row with no change folder (a tier-0 pull request), in
+//       .flagship/approvals.md.
 //   node record.mjs <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]
 //       What the gate checks: rows only added since --base, a person's
 //       approval, a "built" row for every builder with tasks, every
@@ -39,7 +42,7 @@ import { git, refExists, isAncestor } from "./lib/git.mjs";
 
 export const EVENTS = ["approved", "opened", "built", "check", "review", "finding", "fixed", "waived", "allowed", "note"];
 const USAGE =
-  'usage: record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>] | <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]';
+  'usage: record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>] | --approvals --event waived|note --detail "<text>" [--who <who>] [--root <dir>] | <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]';
 const HEADER = [
   "# Audit record",
   "",
@@ -62,6 +65,18 @@ function main(argv) {
   const who = takeOption(args, "--who");
   const commit = takeOption(args, "--commit");
   const slice = takeOption(args, "--slice");
+  if (takeFlag(args, "--approvals")) {
+    // A person's row with no change folder: .flagship/approvals.md.
+    if (args.length !== 0 || check || !event || !detail || !["waived", "note"].includes(event)) return usage();
+    const root = projectRoot(rootFlag, process.cwd());
+    if (!root) return fail("no specs/project.md at --root, or here or above");
+    const row = { when: new Date().toISOString().slice(0, 16).replace("T", " "), who: who && who !== "me" ? who : me(root), event, detail, commit: commit ?? "" };
+    const problem = rowProblem(row);
+    if (problem) return fail(problem);
+    append(path.join(root, ".flagship"), row, "approvals.md", APPROVALS_HEADER);
+    console.log(`Recorded in ${APPROVALS}: ${row.event} by ${row.who}.`);
+    return 0;
+  }
   if (args.length !== 1) return usage();
   const folder = path.resolve(args[0]);
   if (!existsSync(path.join(folder, "proposal.md"))) return fail(`${args[0]}: no proposal.md; is this a change folder?`);
@@ -89,6 +104,7 @@ export function recordName(slice = null) {
   return slice ? `record-${slice}.md` : "record.md";
 }
 
+export const APPROVALS = ".flagship/approvals.md";
 export const APPROVALS_HEADER = [
   "# Approvals",
   "",
