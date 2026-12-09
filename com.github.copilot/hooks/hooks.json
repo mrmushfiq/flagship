@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "matcher": "bash|powershell|view|create|edit|apply_patch|glob|grep",
+        "bash": "for f in \"${PLUGIN_ROOT}/scripts/guard.mjs\" \"$CLAUDE_PLUGIN_ROOT/scripts/guard.mjs\"; do if [ -f \"$f\" ]; then exec node \"$f\"; fi; done; echo '{}'; echo 'flagship guard: scripts/guard.mjs not found, nothing is blocked' >&2",
+        "powershell": "$f = Join-Path $env:PLUGIN_ROOT 'scripts/guard.mjs'; if (Test-Path $f) { $input | node $f; exit $LASTEXITCODE } else { '{}' }",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}
