@@ -50,6 +50,9 @@ const BLOCKED_COMMANDS = [
   ["head -n 3 .env.local", /names \.env\.local/],
   ["grep KEY apps/api/.env.production", /\.env\.production/],
   ["source .env && npm start", /names \.env/],
+  ["bash <<'EOF'\ncat .env\nEOF", /names \.env/],
+  ["cat .env > out.txt <<'EOF'\nhello\nEOF", /names \.env/],
+  ["cat > notes.md <<'EOF'\nhello\nEOF\ncat .env.local", /names \.env\.local/],
   ["npm run db:migrate:prod", /owner-only/],
   ["cd infra &&  terraform   apply -auto-approve", /owner-only/],
 ];
@@ -60,6 +63,8 @@ const ALLOWED_COMMANDS = [
   "git push origin maintenance",
   "diff .env.example .env.example",
   "cat .env.example",
+  "cat > answers.mjs <<'EOF'\nconst secretFiles = [\".env\", \".env.local\"];\nEOF",
+  "mkdir -p out && tee out/notes.md <<EOF >/dev/null\nnever commit .env\nEOF",
   "node -e 'console.log(process.env.HOME)'",
   "npm run db:generate",
   "terraform plan",

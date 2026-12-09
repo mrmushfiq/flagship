@@ -170,7 +170,10 @@ CI gate is the backstop.
 
 - **Trigger:** an agent's shell command names a `.env*` file other than
   `.env.example`, such as `cat .env`, `source .env && npm start` or
-  `head -n 3 .env.local`.
+  `head -n 3 .env.local`. Text that `cat` or `tee` writes to a file
+  through a heredoc (`cat > notes.md <<'EOF'` ... `EOF`) doesn't count:
+  it's being written, not read. A heredoc fed to `bash`, `node` or
+  another program does count, because that runs it.
 - **Message:**
   `flagship guard: the command names <file>, which may hold secrets; agents don't read .env files (only .env.example).`
 - **Do instead:** as above. Code can read variables from the

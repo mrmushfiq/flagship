@@ -115,7 +115,7 @@ function repoPath(file, root) {
 }
 
 function checkCommand(command, cwd, root, sensitive) {
-  const envFile = envFileIn(command);
+  const envFile = envFileIn(withoutWrittenText(command));
   if (envFile) return `flagship guard: the command names ${envFile}, which may hold secrets; agents don't read .env files (only .env.example).`;
   for (const word of tokenize(command)) {
     if (/^-/.test(word) || !/[./]/.test(word)) continue;
@@ -189,6 +189,18 @@ function gitPush(segment, protectedBranches) {
 
 function tokenize(segment) {
   return [...segment.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((match) => match[1] ?? match[2] ?? match[3]);
+}
+
+// A heredoc that cat or tee writes to a file: `cat > notes.md <<'EOF'`.
+// Its body is text being written, not a file the command opens, so a
+// file name in it (".env" in a list of secret files) isn't a read. A
+// heredoc fed to anything else (bash, node, python) is still checked:
+// that runs the text. The secret and patient-data scan reads the whole
+// command either way.
+const WRITTEN_HEREDOC = /(^|[;&|(]\s*|\n\s*)((?:cat|tee)\b[^\n;&|]*<<-?\s*(['"]?)([A-Za-z_][\w-]*)\3[^\n]*)\n[\s\S]*?\n\s*\4[ \t]*(?=\n|$)/g;
+
+function withoutWrittenText(command) {
+  return command.replace(WRITTEN_HEREDOC, (_, lead, head) => `${lead}${head}`);
 }
 
 const ENV_TOKEN = /(?:^|[\s/'"=<>:(])(\.env[\w.-]*)/g;
