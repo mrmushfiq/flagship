@@ -84,6 +84,22 @@ test("codeowners --protection prints the command for an admin and names the base
   assert.match(result.stdout, /Flagship never changes repo settings/);
 });
 
+test("codeowners --protection: when one person reviews everything, it prints the version they can merge under", () => {
+  const solo = SAMPLE_OWNERS.map((row) => [...row, "@dana"]);
+  const root = tempRepo({ "specs/project.md": projectMd({ owners: solo }) });
+  const result = run("codeowners.mjs", ["--protection", "--root", root]);
+  assert.equal(result.code, 0);
+  assert.match(result.stdout, /Every reviewer in specs\/project\.md is @dana/);
+  assert.match(result.stdout, /"required_approving_review_count": 0/);
+  assert.match(result.stdout, /"require_code_owner_reviews": false/);
+  assert.match(result.stdout, /"Flagship gate"/);
+
+  const pair = SAMPLE_OWNERS.map((row, i) => [...row, i === 0 ? "@dana @ben" : "@dana"]);
+  const two = run("codeowners.mjs", ["--protection", "--root", tempRepo({ "specs/project.md": projectMd({ owners: pair }) })]);
+  assert.match(two.stdout, /"required_approving_review_count": 1/);
+  assert.doesNotMatch(two.stdout, /Every reviewer/);
+});
+
 test("a reviewer that isn't @user, @org/team or an email is a problem", () => {
   const root = tempRepo({ "specs/project.md": projectMd({ owners: [["`**`", "planner", "docs", "acme-team"]] }) });
   const result = run("owners.mjs", ["--root", root, "a.md"]);

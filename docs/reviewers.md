@@ -15,10 +15,17 @@ Agents never approve. Flagship's checker agents report findings to the
 owner; the code-reviewer, for example, does not edit, push, comment on or
 approve the pull request. The builder agent
 opens the pull request with `gh pr create`, under the GitHub account it runs
-as, so on GitHub the agent acts as the pull request's author. GitHub does not
-let a pull request's author approve their own pull request. The approval that
-lets a change merge always comes from a reviewer named in
-`specs/project.md`.
+as. GitHub does not let a pull request's author approve their own pull
+request. The approval that lets a change merge always comes from a reviewer
+named in `specs/project.md`.
+
+**The account agents run as is usually yours.** Agents use the `gh` login
+on the machine, so the person running Flagship is the author of every pull
+request it opens, and GitHub won't count that person's approval. For "nobody
+approves their own work" to hold on GitHub, either name a second reviewer
+(or a team) in each Reviewers cell, or sign `gh` in as a separate bot
+account for agent work. A repo with one person can't have both; see the
+one-person version in [branch-protection.md](branch-protection.md).
 
 ## The Reviewers column
 
