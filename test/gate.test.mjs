@@ -40,6 +40,25 @@ test("trace: a file no task lists is scope creep, and a missing test is a findin
   assert.match(result.stdout, /R2: the test plan names e2e\/export\.spec\.ts, which is not in the pull request or the repo/);
 });
 
+test("trace: a manual test-plan row is a check a person runs, not a missing file", () => {
+  const root = gitFixture("spec-repo");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  const design = path.join(root, CHANGE, "design.md");
+  writeFileSync(design, readFileSync(design, "utf8").replace("| `e2e/export.spec.ts` | pressing Export downloads tasks.csv | browser |", "| browser | pressing Export downloads tasks.csv | Manual |"));
+  commit(root, {
+    "src/server/export/csv.test.ts": "test('exports one row per task')\n",
+    "src/server/export/csv.ts": "export const csv = 1;\n",
+    "src/components/ExportButton.test.tsx": "test('button')\n",
+    "src/components/ExportButton.tsx": "export const label = 'Export as CSV';\n",
+  });
+  const result = run("trace.mjs", [path.join(root, CHANGE), "--base", "main", "--json"], { cwd: root });
+  const packet = JSON.parse(result.stdout);
+  assert.deepEqual(packet.findings, [], result.stdout);
+  const r2 = packet.requirements.find((req) => req.number === 2);
+  assert.equal(r2.tests[0].state, "manual");
+  assert.ok(!packet.notes.some((note) => note.startsWith("R2:")), "a manual-only requirement gets no unchanged-tests note");
+});
+
 test("trace: finds an archived change folder from the diff, and lists high-impact files first", () => {
   const root = gitFixture("spec-repo");
   git(root, ["switch", "-qc", "flagship/add-export-csv"]);

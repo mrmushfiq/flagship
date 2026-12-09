@@ -339,7 +339,9 @@ packet:
   plan). The change's own folder, `specs/state.md` and the living spec of
   each capability the change touches don't need a task;
 - in a slice, each file belongs to that slice's tasks;
-- every requirement has a test, and every test the test plan names exists;
+- every requirement has a test, and every test the test plan names exists
+  (a row whose Kind is `manual` is a check a person runs, so it counts as
+  the requirement's test and is shown as `manual`, with no file to find);
 - every design doc the change's `design.md` lists is in the pull request
   (the docs need no task; a slice's pull request is exempt, because they
   came with the spec);

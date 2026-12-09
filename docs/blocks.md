@@ -495,7 +495,7 @@ Runs in the regulated profile, and for any change that has a
 | `<file>: no owner in specs/project.md` | Add an Owners row that covers it. | A rule-file reviewer |
 | `<file>: matches equally specific Owners rows (<patterns>)` | Make one row more specific. Check with `node .flagship/scripts/owners.mjs --explain <path>`. | A rule-file reviewer |
 | `R<n> (<name>): no test in the test plan` (or `in tasks.md`) | Add the test the test plan should name, and name it there. | The owner, if the spec changes |
-| `R<n>: the test plan names <file>, which is not in the pull request or the repo` | Add the test the plan names. | Not needed |
+| `R<n>: the test plan names <file>, which is not in the pull request or the repo` | Add the test the plan names. If the row is a check a person runs (no test runner for it), set its Kind to `manual`. | Not needed; the owner, if the spec changes |
 | `<file>: high-impact (<area>), but the pull request has no change folder; a tier-0 change can't touch a high-impact path` | Run `/flagship:propose` for a tier-3 change. | The owner approves the spec |
 | `<file>: belongs to <task> (slice <name>), not to slice <this slice>` | Move the file to its own slice's pull request. | Not needed |
 | `<doc>: design.md's Architecture section says this change updates it, but the pull request doesn't change it; commit the approved doc change with the spec` | Commit the doc edit approved with the spec. If it was lost, the planner writes it again. | The owner approves it again, since it is part of the spec |
