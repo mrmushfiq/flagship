@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+Fixes for what the [clinic example run](examples/clinic-reminders/README.md#what-the-run-found-in-flagship)
+found.
+
+- The test plan has a `manual` kind for checks a person runs. The trace
+  counts such a row as the requirement's test and shows it as `manual`
+  instead of looking for a file.
+- A slice's pull request skips the copy check; the final pull request
+  into the base checks every approved string.
+- `codeowners.mjs --protection` notices when one person is every
+  reviewer and prints a version they can merge under: pull requests and
+  the gate required, no approval count.
+- The docs and init's report say agents open pull requests with your
+  own `gh` login, so GitHub counts you as the author.
+- The approval screen shows each builder's model and effort from
+  `models.mjs`, so it matches what launches.
+- Propose's approval option is "Approve", and it tells you to type
+  `/flagship:apply <id>`; only a person can start the build.
+- The guard no longer blocks a `cat` or `tee` heredoc whose text
+  mentions `.env`.
+- Init adds `.claude/worktrees/` to `.gitignore`. After a merge, apply
+  drops the in-flight `specs/state.md` edit before pulling, and asks
+  first if you changed anything else in it.
+- doc-sync knows docs in the architecture folder need no table row.
+
 ## 0.1.0 (2026-12-08)
 
 First version.

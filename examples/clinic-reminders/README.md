@@ -607,9 +607,9 @@ time, including the waits for CI.
 
 ## What the run found in Flagship
 
-The run surfaced these problems in Flagship 0.1.0. They're listed
-here so readers know what to expect; fixes are planned for the next
-release.
+The run surfaced these problems in Flagship 0.1.0. All nine are fixed
+for the next release (see the [changelog](../../CHANGELOG.md)); they
+stay listed here because the run above shows 0.1.0's behavior.
 
 1. **The copy check fails on a backend-only slice.** It wants every
    approved string, but the strings arrive in the frontend slice. It
