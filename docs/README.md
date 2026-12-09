@@ -25,6 +25,12 @@ merged change. Read them in order.
    failure, what to do instead, and who can approve an exception. Keep
    it open when something stops you.
 
+To see the whole flow on a real repo first, read the
+[end-to-end example](../examples/clinic-reminders/README.md): a recorded
+run on a sample clinic app in the regulated profile, from `init` to a
+merged tier-3 feature, with the pull requests, gate results and audit
+record.
+
 ## Features
 
 Each feature in a line, with its page.
