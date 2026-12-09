@@ -243,8 +243,11 @@ request.
 
 Run `/flagship:next`. It notices the merge and offers to:
 
-1. switch you back to `dev` and pull (only with a clean tree), and
-   remove the change's worktrees and local branches;
+1. switch you back to `dev` and pull, and remove the change's worktrees
+   and local branches. While a change is in flight, Flagship keeps its
+   progress in your checkout's `specs/state.md` without committing it;
+   the merged pull request carries the final version, so it drops the
+   local edit first (asking if you changed anything else in that file);
 2. run `doc-sync` (tiers 2 and 3) to check the status docs and the
    design docs against the code;
 3. turn this change into a **recipe** (`/flagship:recipe`) if it's a

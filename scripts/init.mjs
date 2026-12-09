@@ -548,6 +548,7 @@ function write(root, answers, { dryRun }) {
   mergeJson(root, ".claude/settings.json", claudeSettings(answers), actions, dryRun);
   if (!dryRun) writeLedger(root, managedDeny(answers));
   mergeJson(root, ".github/copilot/settings.json", { extraKnownMarketplaces: MARKETPLACE, enabledPlugins: { "flagship@flagship": true } }, actions, dryRun);
+  ignoreWorktrees(root, actions, dryRun);
 
   console.log(dryRun ? "Planned (dry run, nothing written):" : "Done:");
   for (const action of actions) console.log(`  ${action}`);
@@ -736,6 +737,24 @@ function claudeSettings(answers) {
 }
 
 /** Adds what's missing; never changes or removes an existing value. */
+/**
+ * Claude Code puts agents' worktrees under .claude/worktrees/, inside the
+ * repo; without an ignore line they show up as untracked files.
+ */
+const WORKTREES = ".claude/worktrees/";
+function ignoreWorktrees(root, actions, dryRun) {
+  const file = path.join(root, ".gitignore");
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const lines = text.split(/\r?\n/).map((line) => line.trim());
+  if (lines.some((line) => [WORKTREES, "/" + WORKTREES, ".claude/worktrees", "/.claude/worktrees", ".claude/", ".claude"].includes(line))) {
+    return actions.push("same   .gitignore");
+  }
+  actions.push(`${text ? "merge " : "create"} .gitignore: adds ${WORKTREES} (agents' worktrees)`);
+  if (dryRun) return;
+  const block = "# Flagship: agents' git worktrees (Claude Code)\n" + WORKTREES + "\n";
+  writeFileSync(file, text === "" ? block : text + (text.endsWith("\n") ? "" : "\n") + "\n" + block);
+}
+
 function mergeJson(root, target, additions, actions, dryRun) {
   const full = path.join(root, target);
   const existing = existsSync(full) ? readJson(full) : {};

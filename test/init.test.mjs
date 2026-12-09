@@ -72,6 +72,16 @@ test("init: an existing AGENTS.md is kept, with a proposed version to merge; CLA
   assert.equal(readFileSync(path.join(root, "CLAUDE.md"), "utf8"), "@AGENTS.md\n\nUse uv, not pip.\n");
 });
 
+test("init: .gitignore gains the agents' worktree folder, once, keeping what's there", () => {
+  const { root, answersFile } = initFixture("docker-ci");
+  writeFileSync(path.join(root, ".gitignore"), "node_modules/");
+  const result = run("init.mjs", ["--write", answersFile, "--root", root]);
+  assert.match(result.stdout, /merge  \.gitignore: adds \.claude\/worktrees\//);
+  assert.equal(readFileSync(path.join(root, ".gitignore"), "utf8"), "node_modules/\n\n# Flagship: agents' git worktrees (Claude Code)\n.claude/worktrees/\n");
+  run("init.mjs", ["--write", answersFile, "--root", root]);
+  assert.equal(readFileSync(path.join(root, ".gitignore"), "utf8").match(/\.claude\/worktrees\//g).length, 1);
+});
+
 test("init: running it twice changes nothing the second time", () => {
   const { root, answersFile } = initFixture("monorepo");
   run("init.mjs", ["--write", answersFile, "--root", root]);

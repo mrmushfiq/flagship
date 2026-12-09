@@ -194,7 +194,13 @@ approval of the spec covered building every slice.
 ## After the merge
 
 When the owner says it merged (or `/flagship:next` finds it merged):
-`git switch <target> && git pull` (only with a clean tree), then remove this change's worktrees and
+the checkout's `specs/state.md` usually has uncommitted edits from this
+change (its Now row and step), which the merged closing task replaces.
+If `specs/state.md` is the only uncommitted file and `git diff` shows
+only this change's row, `git restore specs/state.md`; if it shows other
+edits, show them and ask the owner before restoring. Any other
+uncommitted file: stop and show `git status`. Then
+`git switch <target> && git pull`, and remove this change's worktrees and
 local branches (`git worktree list`, `git worktree remove`,
 `git branch -d`). Check that `specs/state.md` on `<target>` lists the change
 under Recently merged; fix it if the closing task missed it. For tiers 2
