@@ -1,9 +1,25 @@
 # Blocks and failures
 
-This page lists every block and failure Flagship can raise, with the
+This page lists every stop and failure Flagship can raise, with the
 message you see, what to do instead, and who can grant an exception. If
 an agent was stopped, a pull request check went red, or a script printed
 findings, find the message here.
+
+**Flagship never locks a person out.** It warns, or it stops and asks a
+person, and records who said yes:
+
+- **On your machine,** the guard asks before a risky agent call. If you
+  approve, the call runs and an `allowed` row with your name goes into
+  the change's audit record (or `.flagship/approvals.md` when no change
+  is in flight). If you refuse, the agent does it the usual way. An agent
+  with nobody to ask (Copilot's cloud agent, a headless run) is refused.
+- **On a pull request,** a person can waive a failed gate check with a
+  reason (see [Waiving a failed check](#waiving-a-failed-check)). Spec
+  approved and Audit record can't be waived: they are the approval and
+  its record.
+- **Hard locking is GitHub's job.** Whether a red gate or a missing
+  review stops a merge is branch protection, which a repo admin chooses
+  ([Branch protection](branch-protection.md)).
 
 ## How to read this
 
@@ -52,10 +68,12 @@ so the reviewer sees exactly what is loosened.
 - [Patient data in a write or command](#patient-data-in-a-write-or-command)
 - [Data file](#data-file)
 - [Guard warnings that are not blocks](#guard-warnings-that-are-not-blocks)
+- [When you approve a guarded call](#when-you-approve-a-guarded-call)
 
 **The CI gate (on every pull request)**
 
 - [Reading the gate comment](#reading-the-gate-comment)
+- [Waiving a failed check](#waiving-a-failed-check)
 - [The gate can't start](#the-gate-cant-start)
 - [Repo self-check](#repo-self-check)
 - [CODEOWNERS in step](#codeowners-in-step)
@@ -90,10 +108,16 @@ so the reviewer sees exactly what is loosened.
 ## The guard hook
 
 The guard runs before every agent tool call in Claude Code and Copilot
-CLI, subagents included. It blocks the call and tells the agent why. It
-does not see commands you type yourself, and it does not run in Codex,
-where these rules rest on `AGENTS.md` and the agents' instructions. The
-CI gate is the backstop.
+CLI, subagents included. When a call matches one of the rules below, it
+stops the call and asks you, showing the message. It does not see
+commands you type yourself, and it does not run in Codex, where these
+rules rest on `AGENTS.md` and the agents' instructions. The CI gate is
+the backstop.
+
+Every entry below has the same exception: **approve the call when the
+guard asks.** Approve only if you mean it; the approval is recorded. The
+"Exception" line in each entry is how to change the rule itself, so it
+stops asking.
 
 ### Push to a protected branch
 
@@ -103,13 +127,13 @@ CI gate is the backstop.
   base branch (`Pull requests go to:` in `## Branches` of
   `specs/project.md`) and every branch listed under `Protected:` there.
 - **Message:**
-  `flagship guard: pushing to <branch> is blocked: it is protected (specs/project.md, Branches); push a flagship/<change-id> branch and open a pull request into <base>; a person merges it.`
+  `flagship guard: pushing to <branch> needs your approval: it is protected (specs/project.md, Branches). Usually: push a flagship/<change-id> branch and open a pull request into <base>; a person merges it.`
 - **Do instead:** push a `flagship/<change-id>` branch and open a pull
   request into the base. A person merges it.
-- **Exception:** none for agents. To change which branches are
+- **Exception:** approve the call when asked. To change which branches are
   protected, change `## Branches` in `specs/project.md` in its own pull
   request. In the same pull request, run
-  `node .flagship/scripts/settings.mjs --write` so the deny rules in
+  `node .flagship/scripts/settings.mjs --write` so the ask rules in
   `.claude/settings.json` match, and commit it. See
   [Branches](branches.md).
 - **Who approves:** a rule-file reviewer for the `specs/project.md`
@@ -121,11 +145,11 @@ CI gate is the backstop.
 - **Trigger:** an agent runs a bare `git push` (no branch named) while
   the current branch is protected.
 - **Message:**
-  `flagship guard: you are on <branch>, which is protected, so this push would update it; push a flagship/<change-id> branch and open a pull request into <base>; a person merges it.`
+  `flagship guard: you are on <branch>, which is protected, so this push would update it and needs your approval. Usually: push a flagship/<change-id> branch and open a pull request into <base>; a person merges it.`
 - **Do instead:** switch to or create a `flagship/<change-id>` branch,
   push that, and open a pull request.
-- **Exception:** none for agents. See the entry above.
-- **Who approves:** a person merges the pull request.
+- **Exception:** approve the call when asked. See the entry above.
+- **Who approves:** the person the guard asks; a person merges the pull request.
 
 ### Force push without --force-with-lease
 
@@ -133,50 +157,53 @@ CI gate is the backstop.
   as `-fu`), or a refspec starting with `+`, without
   `--force-with-lease`.
 - **Message:**
-  `flagship guard: force pushes are blocked; use --force-with-lease on your own branch.`
+  `flagship guard: a force push without --force-with-lease can overwrite other people's commits, so it needs your approval. Usually: use --force-with-lease on your own branch.`
 - **Do instead:** `git push --force-with-lease` on your own branch. In
   Claude Code, the settings `/flagship:init` writes ask you before each
-  `--force-with-lease` push. A force push to a protected branch is
-  blocked either way.
-- **Exception:** none for agents. A person can force push from their own
-  terminal if your branch protection allows it.
-- **Who approves:** not applicable.
+  `--force-with-lease` push. Branch protection on GitHub decides whether
+  any force push to a protected branch is allowed at all.
+- **Exception:** approve the call when asked, or force push from your
+  own terminal. Branch protection decides what GitHub accepts.
+- **Who approves:** the person the guard asks.
 
 ### git push --all or --mirror
 
 - **Trigger:** `git push --all` or `git push --mirror`.
 - **Message:**
-  `flagship guard: git push --all or --mirror would push protected branches; push your branch by name.`
+  `flagship guard: git push --all or --mirror would push protected branches, so it needs your approval. Usually: push your branch by name.`
 - **Do instead:** push your branch by name:
   `git push -u origin flagship/<change-id>`.
-- **Exception:** none.
-- **Who approves:** not applicable.
+- **Exception:** approve the call when asked.
+- **Who approves:** the person the guard asks.
 
 ### Reading or writing a .env file
 
 - **Trigger:** an agent's file tool (read, write, edit, search pattern)
   names a file whose name starts with `.env`, other than `.env.example`.
   `.env`, `.env.local`, `apps/api/.env.production` and a search for
-  `**/.env*` are all blocked.
+  `**/.env*` all ask first.
 - **Message:**
-  `flagship guard: <path> may hold secrets; agents don't read or write .env files (only .env.example).`
+  `flagship guard: <path> may hold secrets; agents don't read or write .env files (only .env.example), so this needs your approval.`
 - **Do instead:** put variable names and fake values in `.env.example`.
   For what a secret is used for, read the code that loads it. A person
   edits real `.env` files.
-- **Exception:** none. `.env.example` is the only allowed name.
-- **Who approves:** not applicable.
+- **Exception:** approve the call when asked. `.env.example` never asks.
+- **Who approves:** the person the guard asks.
 
 ### A command that names a .env file
 
 - **Trigger:** an agent's shell command names a `.env*` file other than
   `.env.example`, such as `cat .env`, `source .env && npm start` or
-  `head -n 3 .env.local`.
+  `head -n 3 .env.local`. Text that `cat` or `tee` writes to a file
+  through a heredoc (`cat > notes.md <<'EOF'` ... `EOF`) doesn't count:
+  it's being written, not read. A heredoc fed to `bash`, `node` or
+  another program does count, because that runs it.
 - **Message:**
-  `flagship guard: the command names <file>, which may hold secrets; agents don't read .env files (only .env.example).`
+  `flagship guard: the command names <file>, which may hold secrets; agents don't read .env files (only .env.example), so this needs your approval.`
 - **Do instead:** as above. Code can read variables from the
   environment at runtime; the agent doesn't need the file.
-- **Exception:** none.
-- **Who approves:** not applicable.
+- **Exception:** approve the call when asked.
+- **Who approves:** the person the guard asks.
 
 ### Owner-only command
 
@@ -184,13 +211,13 @@ CI gate is the backstop.
   `## Owner-only commands` in `specs/project.md` (extra spaces don't
   matter), such as `npm run db:migrate:prod` or `terraform apply`.
 - **Message:**
-  `flagship guard: "<command>" is owner-only (specs/project.md); ask the owner to run it.`
+  `flagship guard: "<command>" is owner-only (specs/project.md): the owner runs it, or approves this call.`
 - **Do instead:** the agent writes the change and its rollback; the
   owner runs the command.
-- **Exception:** none for agents. To change the list, change
+- **Exception:** approve the call when asked. To change the list, change
   `## Owner-only commands` in `specs/project.md` in its own pull request.
   In the same pull request, run `node .flagship/scripts/settings.mjs
-  --write` so the deny rules in `.claude/settings.json` match, and commit
+  --write` so the ask rules in `.claude/settings.json` match, and commit
   it.
 - **Who approves:** a rule-file reviewer.
 
@@ -200,11 +227,11 @@ CI gate is the backstop.
   matches a secret rule: an AWS, GitHub, Slack, Google, Anthropic or
   OpenAI key or token, a private key header, a live payment key, an Azure
   storage key, a JSON web token, or a password in a connection string.
-  Secrets are blocked in every profile and mode. The full list is in
+  Secrets are asked about in every profile and mode. The full list is in
   [Sensitive data](sensitive-data.md#secrets).
 - **Message:**
   ```text
-  flagship guard: blocked. This looks like a real <rule> in <file>.
+  flagship guard: stopped for approval. This looks like a real <rule> in <file>.
   Do instead: read it from an environment variable or your secret store (process.env.API_KEY, AWS Secrets Manager, Azure Key Vault); never write a real key into code, tests or logs.
   If it is a fake value that only looks real: put it in a folder listed under "Sensitive data > Allowed" in specs/project.md. Adding a folder there is its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).
   If a real key was exposed: rotate it now; deleting it from the file doesn't remove it from history.
@@ -228,7 +255,7 @@ CI gate is the backstop.
   date of birth. Files under an Allowed folder are not scanned.
 - **Message:**
   ```text
-  flagship guard: blocked. This looks like patient data (<rule>) in <file>.
+  flagship guard: stopped for approval. This looks like patient data (<rule>) in <file>.
   Do instead: use clearly fake values, which pass the check: SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900 (1900-01-01). Never copy real records into code, fixtures, snapshots or logs.
   If it is fake data that only looks real: put it in a folder listed under "Sensitive data > Allowed" in specs/project.md. Adding a folder there is its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).
   If real patient data was written anywhere: stop and tell your privacy or security officer; it may be a reportable breach.
@@ -253,7 +280,7 @@ CI gate is the backstop.
   For example `pg_restore prod.dump` or reading `exports/visits.csv`.
 - **Message:**
   ```text
-  flagship guard: blocked. <path> is a data file ("Sensitive data > Data files" in specs/project.md); agents never open data dumps or exports.
+  flagship guard: stopped for approval. <path> is a data file ("Sensitive data > Data files" in specs/project.md); agents don't open data dumps or exports without your approval.
   Do instead: work from the schema, a small fake sample in an allowed folder, or a description of the data. A person opens the file if needed.
   If this kind of file holds no real data: take its pattern out of "Data files" in specs/project.md, in its own pull request, approved by whoever reviews specs/project.md (the Reviewers on its row in the Owners table; in the regulated profile, the rule-file reviewers).
   ```
@@ -265,13 +292,23 @@ CI gate is the backstop.
 
 ### Guard warnings that are not blocks
 
-These print a warning and let the call through.
+These print a warning and let the call through without asking.
 
 | Message | Means | Do |
 |---|---|---|
 | `flagship guard: no specs/project.md found, so owner-only commands are not checked` | The guard found no `specs/project.md` at or above the working folder. Push, `.env`, secret and default data-file rules still apply. | Run `/flagship:init`, or run the agent inside the repo. |
 | `flagship guard: could not read the hook input; allowing the call` | The harness sent input the guard couldn't parse. | Report it with your harness version. |
 | `flagship guard: <error>; allowing the call` | The guard hit an internal error. It lets the call through, because a crashing hook would deny every call in Copilot. | Report it. The CI gate still checks the pull request. |
+
+### When you approve a guarded call
+
+The call runs. A second hook, after the call, writes an `allowed` row
+with your login: to the change's `record.md` (or `record-<slice>.md`)
+when you are on its `flagship/<id>` branch, else to
+`.flagship/approvals.md`. The row names the rule, never the command's
+text, which might hold the secret itself. Commit it with the work; the
+gate lists it for the reviewer. In Claude Code, the `.claude/settings.json`
+rules init wrote are `ask` rules too, so the two prompts agree.
 
 ---
 
@@ -284,17 +321,46 @@ status check. See [The CI gate](ci-gate.md).
 
 ### Reading the gate comment
 
-- A table: each check with ✅ pass, ❌ fail or – skipped.
+- A table: each check with ✅ pass, ❌ fail, ⚠️ waived (by whom) or
+  – skipped.
 - **For the reviewer to judge (not failures):** notes for a person to
   look at.
 - For each failed check, a "what failed and how to fix it" block with
-  the script's output and a **How to fix:** line.
+  the script's output, a **How to fix:** line and an **Or accept it:**
+  line saying how a person waives it.
 - The review packet: changed files riskiest first, with owner and task,
   and each requirement with its test.
 
 A pull request with no change folder is tier 0: only the self-check,
 CODEOWNERS, Sensitive data and Trace run, and "Spec approved" shows as
 skipped.
+
+### Waiving a failed check
+
+A person can accept a failed check instead of fixing it. The waiver is a
+row in the pull request, so it's reviewed and kept:
+
+```text
+node .flagship/scripts/record.mjs specs/changes/<id> --event waived \
+  --detail "check Approved copy: the label is shortened on purpose" --who me
+```
+
+With no change folder (tier 0), use
+`record.mjs --approvals --event waived --detail "check Trace: <reason>"`,
+which writes `.flagship/approvals.md`. Commit and push; the gate runs
+again and shows the check as **⚠️ waived by @you**, with the reason. In
+`/flagship:apply`, pick **Waive a failed gate check** and it records your
+waiver for you.
+
+- **Which checks:** any except Spec approved and Audit record, which are
+  the owner's approval and its record.
+- **Who:** a person, never an agent. In CI the gate checks the name
+  against GitHub: the person must have opened or approved the pull
+  request. Until then the check stays failed and says so.
+- **Outside the regulated profile,** a record with only waivers or
+  guard approvals doesn't switch on the Audit record check.
+- **Whether a red check stops a merge** is branch protection, set by a
+  repo admin.
 
 ### The gate can't start
 
@@ -321,8 +387,9 @@ skipped.
 - **How to fix (from the gate):** "Fix `specs/project.md`,
   `specs/constitution.md` or `specs/state.md` as listed; an unowned file
   needs an Owners row."
-- **Exception:** none. Each finding is a fix. The entries under
-  [Init and the self-check](#init-and-the-self-check) cover each one.
+- **Exception:** fix each finding (the entries under
+  [Init and the self-check](#init-and-the-self-check) cover each one), or
+  a person [waives the check](#waiving-a-failed-check).
 - **Who approves:** a rule-file reviewer, since the fix changes a rule
   file.
 
@@ -450,10 +517,10 @@ Runs in the regulated profile, and for any change that has a
   | `...: the approval names @<login>, who neither opened pull request #<n> nor approved it on GitHub. ...` (or `the waiver names ...`) | That person approves the pull request on GitHub; the gate runs again on the review. |
   | `...: the approval names <who>, which GitHub can't confirm; name the person as @login` | Record the person as `@login`, not an email. |
   | `couldn't ask GitHub who opened and approved #<n>: ...` | The workflow step needs `GH_TOKEN`; restore it from Flagship's template. |
-  | `...: unknown event "<event>"` | Use one of: approved, opened, built, check, review, finding, fixed, waived, note. |
+  | `...: unknown event "<event>"` | Use one of: approved, opened, built, check, review, finding, fixed, waived, allowed, note. |
   | `...: an approval is a person's: --who must be @login, not an agent` | Only a person approves. |
   | `...: a waiver is a person's: --who must be @login, not an agent` | Only a person waives. |
-  | `...: a waiver names the finding and a reason: --detail "F2: <reason>"` | Add the finding ID and a reason. |
+  | `...: a waiver names the finding, or the gate check, and a reason: ...` | Add the finding ID (`F2: <reason>`) or the check (`check Trace: <reason>`) and a reason. |
 
 - **How to fix (from the gate):** "A finding needs a fixed row, or a
   waived row by a person with a reason. Never edit or delete a row; add
@@ -473,7 +540,8 @@ Runs in the regulated profile, and for any change that has a
 - **How to fix (from the gate):** "Use the approved words from `copy.md`
   exactly, or change `copy.md` and get the owner's yes for the new
   words."
-- **Exception:** change `copy.md`; that changes the spec.
+- **Exception:** change `copy.md`, which changes the spec, or a person
+  [waives the check](#waiving-a-failed-check).
 - **Who approves:** the owner.
 
 ### Trace: scope creep
@@ -485,7 +553,8 @@ Runs in the regulated profile, and for any change that has a
 - **Do instead:** take the file out of the pull request (the builder
   removes it).
 - **Exception:** add the file to a task in `tasks.md`. That changes the
-  spec, so Status goes back to Draft until the owner approves again.
+  spec, so Status goes back to Draft until the owner approves again. Or a
+  person [waives the check](#waiving-a-failed-check).
 - **Who approves:** the owner.
 
 ### Trace: other findings
@@ -495,7 +564,7 @@ Runs in the regulated profile, and for any change that has a
 | `<file>: no owner in specs/project.md` | Add an Owners row that covers it. | A rule-file reviewer |
 | `<file>: matches equally specific Owners rows (<patterns>)` | Make one row more specific. Check with `node .flagship/scripts/owners.mjs --explain <path>`. | A rule-file reviewer |
 | `R<n> (<name>): no test in the test plan` (or `in tasks.md`) | Add the test the test plan should name, and name it there. | The owner, if the spec changes |
-| `R<n>: the test plan names <file>, which is not in the pull request or the repo` | Add the test the plan names. | Not needed |
+| `R<n>: the test plan names <file>, which is not in the pull request or the repo` | Add the test the plan names. If the row is a check a person runs (no test runner for it), set its Kind to `manual`. | Not needed; the owner, if the spec changes |
 | `<file>: high-impact (<area>), but the pull request has no change folder; a tier-0 change can't touch a high-impact path` | Run `/flagship:propose` for a tier-3 change. | The owner approves the spec |
 | `<file>: belongs to <task> (slice <name>), not to slice <this slice>` | Move the file to its own slice's pull request. | Not needed |
 | `<doc>: design.md's Architecture section says this change updates it, but the pull request doesn't change it; commit the approved doc change with the spec` | Commit the doc edit approved with the spec. If it was lost, the planner writes it again. | The owner approves it again, since it is part of the spec |

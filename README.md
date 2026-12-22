@@ -18,7 +18,7 @@ resume from.
 
 - **Built for regulated teams.** One setting, the `regulated` profile,
   requires human reviewers on every high-impact area, the rule files and
-  the design docs. It keeps an audit record for every change, blocks
+  the design docs. It keeps an audit record for every change, stops on
   patient data (SSNs, Medicare numbers, MRNs) as agents write and again
   in CI, and adds HIPAA Security and SOC 2 change-management principles
   to the constitution. See [docs/profiles.md](docs/profiles.md).
@@ -28,8 +28,11 @@ resume from.
   request's author or someone who approved it on GitHub.
 - **File ownership.** `specs/project.md` says who owns which files and
   which areas are high-impact, and init writes `CODEOWNERS` from it.
-  Builders stay in their own files, and the gate blocks any file no task
+  Builders stay in their own files, and the gate fails any file no task
   lists.
+- **Asks, never locks you out.** Flagship stops and asks a person, then
+  records who said yes: a guarded agent call, a waived gate check. Hard
+  locking is GitHub's branch protection, which your admin chooses.
 - **Splitting work across a team.** A large change can be split into
   slices, one per engineer, each in its own pull request and built in
   parallel once the shared contract lands. One spec approval covers
@@ -253,7 +256,7 @@ Prompts are guidance. These are enforced:
   protection, nothing merges without it and a code owner's approval;
   this is the real control. See [docs/ci-gate.md](docs/ci-gate.md) and
   [docs/branch-protection.md](docs/branch-protection.md).
-- **Guard hook** (`scripts/guard.mjs`, PreToolUse): blocks a push to
+- **Guard hook** (`scripts/guard.mjs`, PreToolUse): asks a person before a push to
   `main`, `master`, the base branch or any other protected branch in any
   form, a secret (and patient-like data in the regulated profile) in
   anything an agent writes, any use of a data file (`*.dump`,
@@ -261,13 +264,15 @@ Prompts are guidance. These are enforced:
   `--force-with-lease`, any shell command or file read or write naming a
   `.env*` file (except `.env.example`), and the owner-only commands in
   `specs/project.md`. It runs in Claude Code and Copilot CLI, inside
-  subagents too. If it can't find `specs/project.md` it still
-  blocks the rest and warns. Every block says what to do instead and
-  who approves an exception: [docs/blocks.md](docs/blocks.md). The Codex export has no guard hook: in
+  subagents too. It never denies outright: the person decides, and a
+  PostToolUse hook records who approved in the change's audit record.
+  If it can't find `specs/project.md` it still asks about the rest and
+  warns. Every question says what to do instead and how to change the
+  rule: [docs/blocks.md](docs/blocks.md). The Codex export has no guard hook: in
   Codex these rules rest on `AGENTS.md` and the agents' instructions.
-- **Settings:** `.claude/settings.json` denies the same pushes, `.env`
-  reads and owner-only commands, and asks before merging or installing
-  a package. Copilot has no per-repo permission rules; the hook is the
+- **Settings:** `.claude/settings.json` asks before the same pushes,
+  `.env` reads and owner-only commands, and before merging or installing
+  a package. Flagship writes no `deny` rules. Copilot has no per-repo permission rules; the hook is the
   guard there.
 - **Scripts:** `spec-lint` checks the analyze items a script can check,
   `check-copy` checks the shipped words against the approved ones, and

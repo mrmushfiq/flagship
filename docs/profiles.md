@@ -115,10 +115,12 @@ regulated round is where init asks for it.
 
 ### What is the same in both
 
-- The guard hook blocks pushes to protected branches, force pushes
-  without `--force-with-lease`, any command or file access naming a
-  `.env*` file (except `.env.example`), and your owner-only commands.
-- Secrets are always blocked.
+- The guard hook asks a person before pushes to protected branches,
+  force pushes without `--force-with-lease`, any command or file access
+  naming a `.env*` file (except `.env.example`), and your owner-only
+  commands, and records who approved.
+- Secrets are always caught: the guard asks, the gate fails (a person
+  can waive it, on the record).
 - The spec is approved by a person before anything is built.
 - The CI gate runs on every pull request.
 - The gate and the reviewers bind only with branch protection, which a

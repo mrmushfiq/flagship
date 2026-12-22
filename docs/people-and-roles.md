@@ -68,7 +68,7 @@ list limits every role to the models your agreements cover.
 | Never | Enforced by |
 |---|---|
 | Approve a spec, a pull request, a waiver or an exception | The audit record rejects an `approved` or `waived` row by `agent:<role>`; GitHub doesn't let the pull request's author approve it |
-| Merge, or push to `main`, `master`, the base branch or another protected branch | Guard hook, settings deny rules, branch protection |
+| Merge, or push to `main`, `master`, the base branch or another protected branch | Guard hook and settings ask rules (a person can approve, recorded), branch protection (locks) |
 | Force push without `--force-with-lease` | Guard hook |
 | Read, write or name a `.env*` file (except `.env.example`) | Guard hook, settings |
 | Run an owner-only command (production migrations, deploys, `terraform apply`, ...) | Guard hook, settings; the list is in `specs/project.md` |

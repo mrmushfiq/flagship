@@ -99,7 +99,7 @@ node .flagship/scripts/codeowners.mjs --check
 
 ### settings.mjs
 
-Keeps the deny rules in `.claude/settings.json` in step with `specs/project.md`: a push to each protected branch, and each owner-only command. Init writes them once; they drift when the Branches or Owner-only commands sections change. It changes only the entries Flagship wrote, which init lists in `.flagship/claude-deny.json`; your own rules stay.
+Keeps the ask rules in `.claude/settings.json` in step with `specs/project.md`: a push to each protected branch, and each owner-only command. They are `ask` rules, so Claude Code asks a person, who can approve; Flagship never writes `deny` rules. Init writes them once; they drift when the Branches or Owner-only commands sections change. It changes only the entries Flagship wrote, which init lists in `.flagship/claude-ask.json`; your own rules stay. Deny rules Flagship 0.1.0 wrote (listed in `.flagship/claude-deny.json`) move to `ask`.
 
 ```text
 node .flagship/scripts/settings.mjs [--check | --write] [--root <dir>]
@@ -107,13 +107,13 @@ node .flagship/scripts/settings.mjs [--check | --write] [--root <dir>]
 
 | Flag | What it does |
 |---|---|
-| `--check` (default) | Lists each rule that is `missing` (the project calls for it) or `stale` (Flagship wrote it, and the project no longer calls for it). |
-| `--write` | Adds the missing rules, removes the stale ones, and updates `.flagship/claude-deny.json`. |
+| `--check` (default) | Lists each rule that is `missing` (the project calls for it), `stale` (Flagship wrote it, and the project no longer calls for it), or `deny, should ask` (a deny rule Flagship 0.1.0 wrote). |
+| `--write` | Adds the missing rules, removes the stale ones, moves Flagship's old deny rules to ask, and writes `.flagship/claude-ask.json`. |
 | `--root <dir>` | The repo root. |
 
 Exit codes: 0 in step, fixed, or no `.claude/settings.json`. 1 out of step (with `--check`), or the settings file isn't valid JSON. 2 usage error.
 
-The self-check notes drift (`note: .claude/settings.json has 3 deny rules out of step ...`) but doesn't fail on it: the guard reads `specs/project.md` on every call, so a stale rule only blocks more than it should, and a missing one is still caught by the guard.
+The self-check notes drift (`note: .claude/settings.json has 3 ask rules out of step ...`) but doesn't fail on it: the guard reads `specs/project.md` on every call, so a stale rule only asks more than it should, and a missing one is still caught by the guard.
 
 ```sh
 node .flagship/scripts/settings.mjs --write
@@ -248,16 +248,18 @@ The audit record: who approved a change, which agent and model built it, what ch
 
 ```text
 node .flagship/scripts/record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>]
+node .flagship/scripts/record.mjs --approvals --event waived|note --detail "<text>" [--who <who>] [--root <dir>]
 node .flagship/scripts/record.mjs <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]
 ```
 
 | Flag | What it does |
 |---|---|
-| `--event <event>` | One of `approved`, `opened`, `built`, `check`, `review`, `finding`, `fixed`, `waived`, `note`. |
-| `--detail "<text>"` | The row's text. A `finding` starts with its id (`F1 [blocking] code-reviewer: ...`), `fixed` with the finding id (`F1`), `waived` with the id and a reason (`F2: <reason>`), and `opened` with the pull request (`#42 into dev`). An `approved` row whose detail starts with `spec` gets the spec's fingerprint added (`fp:3f9a0c41b2d7`). |
+| `--event <event>` | One of `approved`, `opened`, `built`, `check`, `review`, `finding`, `fixed`, `waived`, `allowed`, `note`. The guard writes `allowed`. |
+| `--detail "<text>"` | The row's text. A `finding` starts with its id (`F1 [blocking] code-reviewer: ...`), `fixed` with the finding id (`F1`), `waived` with the id and a reason (`F2: <reason>`) or a failed gate check and a reason (`check Trace: <reason>`), and `opened` with the pull request (`#42 into dev`). An `approved` row whose detail starts with `spec` gets the spec's fingerprint added (`fp:3f9a0c41b2d7`). |
 | `--who <who>` | A person as `@login`, or an agent as `agent:<role>`. Default (or `me`): you, from `gh`, else `git config user.name`. `approved` and `waived` must be a person; `built` must be an agent. |
 | `--commit <sha>` | The commit the row is about. |
 | `--slice <name>` | Writes to, or checks, `record-<slice>.md` as well as `record.md`. |
+| `--approvals` | Writes to `.flagship/approvals.md` instead of a change folder: a person's waiver on a pull request with no change folder (tier 0). |
 | `--check` | Checks the record: rows only added since `--base`, an approval by a person, the spec unchanged since that approval (its fingerprint), a `built` row for every builder with tasks, every finding fixed or waived, and every named commit part of the pull request. A commit a squash merge dropped is looked up in `refs/pull/<n>/head` of the pull request an `opened` row names, fetched from `origin` once. |
 | `--base <ref>`, `--head <ref>` | With `--check`: the range to compare. `--head` defaults to `HEAD`. |
 | `--root <dir>` | The repo root. |
@@ -378,17 +380,17 @@ node .flagship/scripts/scan.mjs --files test/fixtures/patients.json
 
 ### guard.mjs
 
-The hook that runs before every agent tool call in Claude Code and Copilot. It blocks pushes to protected branches, force pushes without `--force-with-lease`, reading or writing `.env*` files (except `.env.example`), owner-only commands from `specs/project.md`, data files, and writes or commands that hold a secret or (when "Patient data" is `block`) patient-like data. Every block says what to do instead and how to get an exception. See [blocks.md](blocks.md).
+The hook that runs before every agent tool call in Claude Code and Copilot. It stops and asks a person before pushes to protected branches, force pushes without `--force-with-lease`, reading or writing `.env*` files (except `.env.example`), owner-only commands from `specs/project.md`, data files, and writes or commands that hold a secret or (when "Patient data" is `block`) patient-like data. It never denies outright: the person decides, and a second hook after the call records who approved. Where nobody can answer (Copilot's cloud agent, a headless run), the harness treats the question as a refusal. Every question says what to do instead and how to change the rule. See [blocks.md](blocks.md).
 
 You don't run it by hand. The plugin wires it in with `node "${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs"`; a vendored copy uses `node "$CLAUDE_PROJECT_DIR/.flagship/scripts/guard.mjs"` in `.claude/settings.json`.
 
 ```text
-node .flagship/scripts/guard.mjs < <hook input JSON>
+node .flagship/scripts/guard.mjs [--after] < <hook input JSON>
 ```
 
-It takes no flags. It reads the hook input on stdin, in Claude Code's form (`tool_name`, `tool_input`, `cwd`) or Copilot's (`toolName`, `toolArgs`, `cwd`).
+It reads the hook input on stdin, in Claude Code's form (`tool_name`, `tool_input`, `cwd`) or Copilot's (`toolName`, `toolArgs`, `cwd`). With `--after` (the PostToolUse hook) it never decides anything: if the call that just ran is one it asks about, a person approved it, so it appends an `allowed` row with their login to the change's audit record (from the `flagship/<id>` branch), else to `.flagship/approvals.md`. The row names the rule, never the command's text.
 
-Exit codes: 0 allowed: it prints `{}` (no decision). 2 blocked: the reason goes to stderr, and `{"permissionDecision": "deny", ...}` to stdout. If the guard itself hits an error, it allows the call with a warning, because a crashing hook would deny every call in Copilot.
+Always exits 0. To ask, it prints `permissionDecision: "ask"` with the reason: under `hookSpecificOutput` for Claude Code, at the top level for Copilot CLI (VS Code gets both). Otherwise it prints `{}` (no decision). If the guard itself hits an error, it allows the call with a warning, because a crashing hook would deny every call in Copilot.
 
 ```sh
 echo '{"tool_name":"Bash","tool_input":{"command":"git push origin dev"}}' | node .flagship/scripts/guard.mjs

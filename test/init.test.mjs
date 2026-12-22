@@ -47,11 +47,12 @@ test("init: settings merge keeps the owner's keys and adds the plugin", () => {
   const settings = JSON.parse(readFileSync(path.join(root, ".claude", "settings.json"), "utf8"));
   assert.equal(settings.model, "sonnet");
   assert.equal(settings.permissions.allow[0], "Bash(make *)");
-  assert.equal(settings.permissions.deny.filter((rule) => rule === "Bash(git push --force *)").length, 1);
-  assert.ok(settings.permissions.deny.includes("Bash(npm run db:migrate:prod*)"));
-  assert.ok(settings.permissions.deny.includes("Read(./.env)"));
-  const ledger = JSON.parse(readFileSync(path.join(root, ".flagship", "claude-deny.json"), "utf8")).deny;
-  assert.ok(ledger.includes("Bash(npm run db:migrate:prod*)") && ledger.includes("Bash(git push * main)"), "init lists the deny rules it manages");
+  assert.deepEqual(settings.permissions.deny, ["Bash(git push --force *)"], "the owner's own deny rule stays; init adds none");
+  assert.ok(settings.permissions.ask.includes("Bash(npm run db:migrate:prod*)"));
+  assert.ok(settings.permissions.ask.includes("Read(./.env)"));
+  assert.ok(settings.permissions.ask.includes("Bash(git push * main)"));
+  const ledger = JSON.parse(readFileSync(path.join(root, ".flagship", "claude-ask.json"), "utf8")).ask;
+  assert.ok(ledger.includes("Bash(npm run db:migrate:prod*)") && ledger.includes("Bash(git push * main)"), "init lists the ask rules it manages");
   assert.ok(!ledger.includes("Read(./.env)"));
   assert.equal(run("settings.mjs", ["--root", root]).code, 0, "in step right after init");
   assert.deepEqual(settings.enabledPlugins, { "flagship@flagship": true });
@@ -70,6 +71,16 @@ test("init: an existing AGENTS.md is kept, with a proposed version to merge; CLA
   assert.match(readFileSync(proposed, "utf8"), /Start here/);
   assert.equal(readFileSync(path.join(root, "AGENTS.md"), "utf8"), "# Ledgerline\n\nOur own notes.\n");
   assert.equal(readFileSync(path.join(root, "CLAUDE.md"), "utf8"), "@AGENTS.md\n\nUse uv, not pip.\n");
+});
+
+test("init: .gitignore gains the agents' worktree folder, once, keeping what's there", () => {
+  const { root, answersFile } = initFixture("docker-ci");
+  writeFileSync(path.join(root, ".gitignore"), "node_modules/");
+  const result = run("init.mjs", ["--write", answersFile, "--root", root]);
+  assert.match(result.stdout, /merge  \.gitignore: adds \.claude\/worktrees\//);
+  assert.equal(readFileSync(path.join(root, ".gitignore"), "utf8"), "node_modules/\n\n# Flagship: agents' git worktrees (Claude Code)\n.claude/worktrees/\n");
+  run("init.mjs", ["--write", answersFile, "--root", root]);
+  assert.equal(readFileSync(path.join(root, ".gitignore"), "utf8").match(/\.claude\/worktrees\//g).length, 1);
 });
 
 test("init: running it twice changes nothing the second time", () => {

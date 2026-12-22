@@ -9,6 +9,9 @@
 //   node record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>]
 //       Appends a row. --who: a person as @login (default: you, from gh,
 //       else git config user.name), or an agent as agent:<role>.
+//   node record.mjs --approvals --event waived --detail "check <name>: <reason>" [--who <who>] [--root <dir>]
+//       A person's row with no change folder (a tier-0 pull request), in
+//       .flagship/approvals.md.
 //   node record.mjs <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]
 //       What the gate checks: rows only added since --base, a person's
 //       approval, a "built" row for every builder with tasks, every
@@ -23,10 +26,12 @@
 //            refs/pull/42/head)
 //   finding  Detail starts with an id: "F1 [blocking] code-reviewer: ..."
 //   fixed    Detail starts with the finding id: "F1"
-//   waived   "F2: <reason>", by a person
+//   waived   "F2: <reason>", by a person; or "check <gate check>: <reason>"
+//            to accept a failed gate check (not Spec approved or Audit record)
+//   allowed  written by the guard: a person approved a call it asked about
 // Exit 0: done or the record holds up. 1: problems. 2: usage error.
 
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,9 +40,9 @@ import { loadChange, changeIdOf, specFingerprint } from "./lib/change.mjs";
 import { table } from "./lib/markdown.mjs";
 import { git, refExists, isAncestor } from "./lib/git.mjs";
 
-export const EVENTS = ["approved", "opened", "built", "check", "review", "finding", "fixed", "waived", "note"];
+export const EVENTS = ["approved", "opened", "built", "check", "review", "finding", "fixed", "waived", "allowed", "note"];
 const USAGE =
-  'usage: record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>] | <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]';
+  'usage: record.mjs <change-folder> --event <event> --detail "<text>" [--who <who>] [--commit <sha>] [--slice <name>] | --approvals --event waived|note --detail "<text>" [--who <who>] [--root <dir>] | <change-folder> --check [--slice <name>] [--base <ref>] [--head <ref>] [--root <dir>]';
 const HEADER = [
   "# Audit record",
   "",
@@ -60,6 +65,18 @@ function main(argv) {
   const who = takeOption(args, "--who");
   const commit = takeOption(args, "--commit");
   const slice = takeOption(args, "--slice");
+  if (takeFlag(args, "--approvals")) {
+    // A person's row with no change folder: .flagship/approvals.md.
+    if (args.length !== 0 || check || !event || !detail || !["waived", "note"].includes(event)) return usage();
+    const root = projectRoot(rootFlag, process.cwd());
+    if (!root) return fail("no specs/project.md at --root, or here or above");
+    const row = { when: new Date().toISOString().slice(0, 16).replace("T", " "), who: who && who !== "me" ? who : me(root), event, detail, commit: commit ?? "" };
+    const problem = rowProblem(row);
+    if (problem) return fail(problem);
+    append(path.join(root, ".flagship"), row, "approvals.md", APPROVALS_HEADER);
+    console.log(`Recorded in ${APPROVALS}: ${row.event} by ${row.who}.`);
+    return 0;
+  }
   if (args.length !== 1) return usage();
   const folder = path.resolve(args[0]);
   if (!existsSync(path.join(folder, "proposal.md"))) return fail(`${args[0]}: no proposal.md; is this a change folder?`);
@@ -87,16 +104,32 @@ export function recordName(slice = null) {
   return slice ? `record-${slice}.md` : "record.md";
 }
 
-export function append(folder, row, name = "record.md") {
+export const APPROVALS = ".flagship/approvals.md";
+export const APPROVALS_HEADER = [
+  "# Approvals",
+  "",
+  "Append-only. A person's approvals made outside a change: calls the guard",
+  "asked about, and waived gate checks on a pull request with no change",
+  "folder. Commit this file with the work it belongs to.",
+  "",
+  "| When (UTC) | Who | Event | Detail | Commit |",
+  "|---|---|---|---|---|",
+  "",
+].join("\n");
+
+export function append(folder, row, name = "record.md", header = HEADER) {
   const file = path.join(folder, name);
-  if (!existsSync(file)) writeFileSync(file, HEADER);
+  if (!existsSync(file)) {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(file, header);
+  }
   const cell = (value) => String(value).replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ").trim();
   const text = readFileSync(file, "utf8");
   appendFileSync(file, `${text.endsWith("\n") ? "" : "\n"}| ${[row.when, row.who, row.event, row.detail, row.commit ? `\`${row.commit}\`` : ""].map(cell).join(" | ")} |\n`);
 }
 
 /** You, as the record names people: @login from gh, else git's user.name. */
-function me(root) {
+export function me(root) {
   try {
     return `@${execFileSync("gh", ["api", "user", "--jq", ".login"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()}`;
   } catch {
@@ -112,7 +145,8 @@ function rowProblem(row) {
   if (["approved", "waived"].includes(row.event) && /^(unknown|me)?$/i.test(row.who.trim())) return `${row.event === "approved" ? "an approval" : "a waiver"} names a person: --who @login (sign in with gh auth login, or set git config user.name)`;
   if (row.event === "approved" && isAgent(row.who)) return "an approval is a person's: --who must be @login, not an agent";
   if (row.event === "waived" && isAgent(row.who)) return "a waiver is a person's: --who must be @login, not an agent";
-  if (row.event === "waived" && !/^F\d+\s*:\s*\S/.test(row.detail)) return 'a waiver names the finding and a reason: --detail "F2: <reason>"';
+  if (row.event === "waived" && !/^(F\d+|check\s+[^:]+?)\s*:\s*\S/i.test(row.detail)) return 'a waiver names the finding, or the gate check, and a reason: --detail "F2: <reason>" or "check Trace: <reason>"';
+  if (row.event === "allowed" && isAgent(row.who)) return "allowed is a person's row: the guard writes it when a person approves a call";
   if (["finding", "fixed"].includes(row.event) && !/^F\d+\b/.test(row.detail)) return `--detail for ${row.event} starts with the finding id (F1, F2, ...)`;
   if (row.event === "built" && !/^agent:[a-z-]+/.test(row.who)) return "built is an agent's row: --who agent:<role>";
   if (row.event === "opened" && !/^#\d+\b/.test(row.detail)) return 'opened names the pull request: --detail "#42 into <target>"';

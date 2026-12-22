@@ -22,7 +22,7 @@ import { generate as generateCodeowners } from "./codeowners.mjs";
 import { detect as detectBranches } from "./branches.mjs";
 import { DEFAULT_DATA_FILES } from "./lib/scan.mjs";
 import { compile } from "./lib/glob.mjs";
-import { denyEntries, writeLedger } from "./lib/settings.mjs";
+import { askEntries, writeLedger } from "./lib/settings.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MARKETPLACE = { flagship: { source: { source: "github", repo: "mrmushfiq/flagship" } } };
@@ -546,8 +546,9 @@ function write(root, answers, { dryRun }) {
   }
 
   mergeJson(root, ".claude/settings.json", claudeSettings(answers), actions, dryRun);
-  if (!dryRun) writeLedger(root, managedDeny(answers));
+  if (!dryRun) writeLedger(root, managedAsk(answers));
   mergeJson(root, ".github/copilot/settings.json", { extraKnownMarketplaces: MARKETPLACE, enabledPlugins: { "flagship@flagship": true } }, actions, dryRun);
+  ignoreWorktrees(root, actions, dryRun);
 
   console.log(dryRun ? "Planned (dry run, nothing written):" : "Done:");
   for (const action of actions) console.log(`  ${action}`);
@@ -698,8 +699,8 @@ function validate(answers) {
   return problems;
 }
 
-function managedDeny(answers) {
-  return denyEntries({ protectedBranches: protectedList(answers), ownerOnly: answers.ownerOnly ?? [] });
+function managedAsk(answers) {
+  return askEntries({ protectedBranches: protectedList(answers), ownerOnly: answers.ownerOnly ?? [] });
 }
 
 function claudeSettings(answers) {
@@ -716,18 +717,18 @@ function claudeSettings(answers) {
         "Bash(gh run view*)", "Bash(gh run list*)", "Bash(lsof -ti tcp:*)", "Bash(rg *)",
         "Bash(node *flagship*/scripts/*)",
       ],
+      // Ask, never deny: Claude Code stops and the person decides. Flagship
+      // never locks a person out; branch protection on GitHub does that.
       ask: [
         "Bash(gh pr merge*)", "Bash(git push --force-with-lease*)", "Bash(git worktree remove*)",
         "Bash(npm install*)", "Bash(npm i *)", "Bash(pnpm add*)", "Bash(yarn add*)", "Bash(bun add*)", "Bash(pip install*)",
-      ],
-      deny: [
-        // Named files only: a deny rule beats any allow, so "**/.env*" would
-        // also block .env.example. The guard hook blocks every other .env*.
+        // Named files only: an ask rule beats any allow, so "**/.env*" would
+        // also stop .env.example. The guard hook asks about every other .env*.
         ...secrets.flatMap((file) => [`Read(./${file})`, `Read(**/${file})`]),
         "Bash(cat .env*)",
         "Bash(git push --force *)", "Bash(git push -f *)",
         // Kept in step with specs/project.md by settings.mjs.
-        ...managedDeny(answers),
+        ...managedAsk(answers),
       ],
     },
     extraKnownMarketplaces: MARKETPLACE,
@@ -736,6 +737,24 @@ function claudeSettings(answers) {
 }
 
 /** Adds what's missing; never changes or removes an existing value. */
+/**
+ * Claude Code puts agents' worktrees under .claude/worktrees/, inside the
+ * repo; without an ignore line they show up as untracked files.
+ */
+const WORKTREES = ".claude/worktrees/";
+function ignoreWorktrees(root, actions, dryRun) {
+  const file = path.join(root, ".gitignore");
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const lines = text.split(/\r?\n/).map((line) => line.trim());
+  if (lines.some((line) => [WORKTREES, "/" + WORKTREES, ".claude/worktrees", "/.claude/worktrees", ".claude/", ".claude"].includes(line))) {
+    return actions.push("same   .gitignore");
+  }
+  actions.push(`${text ? "merge " : "create"} .gitignore: adds ${WORKTREES} (agents' worktrees)`);
+  if (dryRun) return;
+  const block = "# Flagship: agents' git worktrees (Claude Code)\n" + WORKTREES + "\n";
+  writeFileSync(file, text === "" ? block : text + (text.endsWith("\n") ? "" : "\n") + "\n" + block);
+}
+
 function mergeJson(root, target, additions, actions, dryRun) {
   const full = path.join(root, target);
   const existing = existsSync(full) ? readJson(full) : {};

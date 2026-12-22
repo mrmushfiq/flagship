@@ -36,10 +36,17 @@ a review lets an approval on GitHub confirm a name in the audit record (see
 
 The job needs `contents: read` and `pull-requests: write`.
 
-The gate only blocks a merge if a repo admin makes "Flagship gate" a
+The gate only stops a merge if a repo admin makes "Flagship gate" a
 required status check. Without branch protection, GitHub shows a red check
 and still lets the pull request merge. See
 [branch-protection.md](branch-protection.md).
+
+A person can accept a failed check instead of fixing it: a `waived` row
+(`check <name>: <reason>`) in the pull request turns it into **⚠️ waived
+by @them**, which counts as passing. In CI the name must belong to someone
+who opened or approved the pull request on GitHub. Spec approved and Audit
+record can't be waived. See
+[Waiving a failed check](blocks.md#waiving-a-failed-check).
 
 ## How the gate finds the change
 
@@ -305,7 +312,9 @@ regulated profile.
 
 ### 7. Approved copy
 
-**What it checks.** Runs only when the change has `copy.md`.
+**What it checks.** Runs only when the change has `copy.md`, and not on a
+slice's pull request: strings can arrive in a later slice, so the final
+pull request into the base branch checks them all.
 `check-copy.mjs` checks that every string in the Text column of "Strings"
 and every paragraph under "Long text" appears in the paths listed under
 "Copy sources" in `specs/project.md` (test files skipped). It ignores
@@ -339,7 +348,9 @@ packet:
   plan). The change's own folder, `specs/state.md` and the living spec of
   each capability the change touches don't need a task;
 - in a slice, each file belongs to that slice's tasks;
-- every requirement has a test, and every test the test plan names exists;
+- every requirement has a test, and every test the test plan names exists
+  (a row whose Kind is `manual` is a check a person runs, so it counts as
+  the requirement's test and is shown as `manual`, with no file to find);
 - every design doc the change's `design.md` lists is in the pull request
   (the docs need no task; a slice's pull request is exempt, because they
   came with the spec);

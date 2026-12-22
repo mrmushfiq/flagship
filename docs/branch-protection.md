@@ -117,8 +117,18 @@ has `main` but no `master`, you get two blocks, one for `dev` and one for
 Two consequences to plan for:
 
 - **The author can't approve their own pull request.** GitHub doesn't
-  count it. Make sure each Reviewers cell names at least one person other
-  than the usual author; a team (`@org/team`) is easiest.
+  count it. Agents open pull requests with the `gh` login of whoever runs
+  them, so the person running Flagship is the author of every pull
+  request it opens. Make sure each Reviewers cell names at least one
+  person other than that person; a team (`@org/team`) is easiest.
+- **One person reviewing everything.** If every Reviewers cell names the
+  same single person, requiring an approval would block every merge,
+  theirs included. `--protection` notices this and prints a one-person
+  version: pull requests and a passing gate are required, approvals are
+  not. The gate still checks that the audit record's approvals name
+  someone who opened or approved the pull request. When a second
+  reviewer joins, add them to `specs/project.md` and print the command
+  again.
 - **Lines with no reviewers ask nobody.** A file whose CODEOWNERS line
   has no reviewers needs only the one approval, from anyone with write
   access. See [reviewers.md](reviewers.md).

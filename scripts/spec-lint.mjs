@@ -30,8 +30,8 @@ function main(argv) {
     // stale deny rule only blocks more than it should, and a missing one is
     // still caught by the guard.
     const drift = settingsDrift(root, loadProject(root));
-    const off = drift ? drift.missing.length + drift.stale.length : 0;
-    if (off > 0) console.log(`note: .claude/settings.json has ${off} deny rule${off === 1 ? "" : "s"} out of step with specs/project.md (protected branches, owner-only commands). Run: node .flagship/scripts/settings.mjs --write`);
+    const off = drift ? drift.missing.length + drift.stale.length + drift.locked.length : 0;
+    if (off > 0) console.log(`note: .claude/settings.json has ${off} ask rule${off === 1 ? "" : "s"} out of step with specs/project.md (protected branches, owner-only commands). Run: node .flagship/scripts/settings.mjs --write`);
     return code;
   }
   if (args.length !== 1) return usage();

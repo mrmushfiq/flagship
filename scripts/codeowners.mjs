@@ -168,21 +168,50 @@ export function protection(project, root = null) {
   const known = root && refExists(root, "HEAD");
   const exists = (branch) => !known || refExists(root, branch) || refExists(root, `origin/${branch}`);
   const branches = [...new Set([project.branches.base, ...project.branches.protected])].filter((branch, i) => i === 0 || exists(branch));
+  const solo = soleReviewer(project);
   const body = JSON.stringify(
     {
       required_status_checks: { strict: true, contexts: ["Flagship gate"] },
       enforce_admins: true,
-      required_pull_request_reviews: { require_code_owner_reviews: true, dismiss_stale_reviews: true, required_approving_review_count: 1 },
+      required_pull_request_reviews: solo
+        ? { require_code_owner_reviews: false, dismiss_stale_reviews: true, required_approving_review_count: 0 }
+        : { require_code_owner_reviews: true, dismiss_stale_reviews: true, required_approving_review_count: 1 },
       restrictions: null,
     },
     null,
     2,
   );
-  return [
+  const intro = [
     "Branch protection makes the gate and the reviewers binding: without it,",
     "GitHub shows them but still lets a pull request merge. It needs a repo",
     "admin. Flagship never changes repo settings; an admin runs this once per",
     "branch (replace OWNER/REPO):",
+  ];
+  const soloNote = solo
+    ? [
+        `Every reviewer in specs/project.md is ${solo}. GitHub never lets the author`,
+        "of a pull request approve it, and agents open pull requests with your own",
+        "gh login, so requiring an approval would block every merge, yours",
+        "included. This is the one-person version: it requires pull requests and a",
+        "passing gate, but no approval. The gate still checks that the audit",
+        "record's approvals name you. Add a second reviewer to specs/project.md and",
+        "print this again for the version that requires an approval.",
+        "",
+      ]
+    : [];
+  const what = solo
+    ? [
+        "What it turns on: pull requests only, and the \"Flagship gate\" check must",
+        "pass. enforce_admins applies it to admins too.",
+      ]
+    : [
+        "What it turns on: pull requests only, the \"Flagship gate\" check must pass,",
+        "one approval from a code owner (the Reviewers in specs/project.md), and new",
+        "commits dismiss earlier approvals. enforce_admins applies it to admins too.",
+      ];
+  return [
+    ...soloNote,
+    ...intro,
     "",
     ...branches.flatMap((branch) => [
       `gh api --method PUT repos/OWNER/REPO/branches/${branch}/protection --input - <<'JSON'`,
@@ -190,11 +219,20 @@ export function protection(project, root = null) {
       "JSON",
       "",
     ]),
-    "What it turns on: pull requests only, the \"Flagship gate\" check must pass,",
-    "one approval from a code owner (the Reviewers in specs/project.md), and new",
-    "commits dismiss earlier approvals. enforce_admins applies it to admins too.",
+    ...what,
     "The same settings are in Settings > Branches (or Rules > Rulesets).",
   ].join("\n");
+}
+
+/**
+ * The one person every Reviewers cell names, or null. A team (@org/team)
+ * may hold several people, so it never counts as one.
+ */
+export function soleReviewer(project) {
+  const all = [...project.owners, ...project.highImpact].flatMap((row) => row.reviewers);
+  if (all.length === 0 || all.some((item) => item.includes("/"))) return null;
+  const people = new Set(all.map((item) => item.toLowerCase()));
+  return people.size === 1 ? all[0] : null;
 }
 
 function takeOption(args, name) {

@@ -44,45 +44,53 @@ test("scan: secrets and patient data are found; fake values pass", () => {
   assert.ok(!JSON.stringify(scanText(`x = "${AWS}"`)).includes(AWS), "a finding never repeats the value");
 });
 
+/** The reason the guard asks a person, or null when it lets the call through. */
+function asked(result) {
+  assert.equal(result.code, 0, `the guard asks, it doesn't deny: ${result.stderr}`);
+  const output = JSON.parse(result.stdout);
+  const decision = output.hookSpecificOutput ?? output;
+  return decision.permissionDecision === "ask" ? decision.permissionDecisionReason : null;
+}
+
 test("guard: a secret in a write is blocked, with what to do instead and who approves an exception", () => {
   const root = repo();
   const result = write(root, "src/server/aws.ts", `export const key = "${AWS}";`);
-  assert.equal(result.code, 2);
-  assert.match(result.stderr, /blocked\. This looks like a real AWS access key in src\/server\/aws\.ts/);
-  assert.match(result.stderr, /Do instead: read it from an environment variable/);
-  assert.match(result.stderr, /approved by whoever reviews specs\/project\.md/);
-  assert.match(result.stderr, /rotate it now/);
+  assert.ok(asked(result));
+  assert.match(asked(result), /stopped for approval\. This looks like a real AWS access key in src\/server\/aws\.ts/);
+  assert.match(asked(result), /Do instead: read it from an environment variable/);
+  assert.match(asked(result), /approved by whoever reviews specs\/project\.md/);
+  assert.match(asked(result), /rotate it now/);
 });
 
 test("guard: patient data is blocked in Copilot edits and shell commands, and fake values pass", () => {
   const root = repo();
   const blocked = copilotEdit(root, "src/server/seed.ts", `const p = { ssn: "${SSN}" };`);
-  assert.equal(blocked.code, 2);
-  assert.match(blocked.stderr, /looks like patient data \(social security number\)/);
-  assert.match(blocked.stderr, /SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900/);
-  assert.equal(copilotEdit(root, "src/server/seed.ts", 'const p = { ssn: "000-00-0000", dob: "1900-01-01" };').code, 0);
-  assert.equal(shell(root, `echo '${SSN}' > notes.txt`).code, 2);
+  assert.ok(asked(blocked));
+  assert.match(asked(blocked), /looks like patient data \(social security number\)/);
+  assert.match(asked(blocked), /SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900/);
+  assert.equal(asked(copilotEdit(root, "src/server/seed.ts", 'const p = { ssn: "000-00-0000", dob: "1900-01-01" };')), null);
+  assert.ok(asked(shell(root, `echo '${SSN}' > notes.txt`)));
 });
 
 test("guard: allowed folders aren't scanned; warn mode warns; off ignores patient data", () => {
   const root = repo();
-  assert.equal(write(root, "test/fixtures/patients.json", `{ "ssn": "${SSN}" }`).code, 0);
+  assert.equal(asked(write(root, "test/fixtures/patients.json", `{ "ssn": "${SSN}" }`)), null);
   const warned = write(repo("warn"), "src/server/seed.ts", `ssn: "${SSN}"`);
-  assert.equal(warned.code, 0);
+  assert.equal(asked(warned), null);
   assert.match(warned.stderr, /warning: this looks like patient data/);
-  assert.equal(write(repo("off"), "src/server/seed.ts", `ssn: "${SSN}"`).code, 0);
-  assert.equal(write(repo("off"), "src/server/seed.ts", `key = "${AWS}"`).code, 2, "secrets are blocked in every mode");
+  assert.equal(asked(write(repo("off"), "src/server/seed.ts", `ssn: "${SSN}"`)), null);
+  assert.ok(asked(write(repo("off"), "src/server/seed.ts", `key = "${AWS}"`)), "secrets are blocked in every mode");
 });
 
 test("guard: data files can't be read, written or named in a command", () => {
   const root = repo("block", "- Data files: `*.dump`, `exports/**`\n");
   const read = run("guard.mjs", [], { input: JSON.stringify({ tool_name: "Read", tool_input: { file_path: path.join(root, "exports/visits.csv") }, cwd: root }), cwd: root });
-  assert.equal(read.code, 2);
-  assert.match(read.stderr, /exports\/visits\.csv is a data file/);
-  assert.match(read.stderr, /take its pattern out of "Data files"/);
-  assert.equal(shell(root, "pg_restore prod.dump").code, 2);
-  assert.equal(shell(root, "head -5 exports/visits.csv").code, 2);
-  assert.equal(shell(root, "npm test").code, 0);
+  assert.ok(asked(read));
+  assert.match(asked(read), /exports\/visits\.csv is a data file/);
+  assert.match(asked(read), /take its pattern out of "Data files"/);
+  assert.ok(asked(shell(root, "pg_restore prod.dump")));
+  assert.ok(asked(shell(root, "head -5 exports/visits.csv")));
+  assert.equal(asked(shell(root, "npm test")), null);
 });
 
 test("sensitive config: defaults when the section is missing", () => {

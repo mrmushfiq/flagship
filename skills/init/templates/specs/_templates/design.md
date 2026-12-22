@@ -54,6 +54,11 @@ docs, vendor pages, legal sources. Each with the URL and the date read.
 
 ## Test plan
 
+<One row per scenario. Kind is unit, integration, browser or manual. A
+manual row is a check a person runs where the project has no test runner
+for it: its Test file cell says where (such as `browser`), its Test name
+says what to check, and the trace check doesn't look for a file.>
+
 | Requirement / scenario | Test file | Test name | Kind |
 |---|---|---|---|
 | R1 / <scenario name> | `<path>` | <sentence> | unit |

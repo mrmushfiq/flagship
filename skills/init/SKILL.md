@@ -152,7 +152,10 @@ One short list of what was written (including
 and `.github/CODEOWNERS` when there are reviewers). Then say that the
 gate and the reviewers bind only with branch protection, which needs a
 repo admin: show `codeowners.mjs --protection` and offer to save it for
-them. Never run it yourself. When a folder is `internal-cloud`, suggest
+them. Never run it yourself. If every reviewer is the same person,
+say plainly that agents open pull requests with their `gh` login, so
+GitHub will count them as the author and won't take their approval; the
+command prints the one-person version for that reason. When a folder is `internal-cloud`, suggest
 adding Checkov to CI for the infrastructure code (init prints the
 note). Then three lines on how it works:
 `specs/state.md` says where things stand; `/flagship:propose <goal>`

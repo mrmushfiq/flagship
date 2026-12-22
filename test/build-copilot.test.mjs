@@ -45,17 +45,17 @@ test("build-copilot: the coordinator can launch agents and names every role", ()
 
 const hookCommand = () => JSON.parse(read("com.github.copilot/hooks/hooks.json")).hooks.preToolUse[0].bash;
 
-test("copilot hook: runs the guard from PLUGIN_ROOT and blocks a push to main", () => {
+test("copilot hook: runs the guard from PLUGIN_ROOT and asks before a push to main", () => {
   const input = JSON.stringify({ toolName: "bash", toolArgs: JSON.stringify({ command: "git push origin main" }), cwd: tempRepo() });
   const result = spawnSync("bash", ["-c", hookCommand()], { input, encoding: "utf8", env: { ...process.env, PLUGIN_ROOT: PLUGIN, CLAUDE_PLUGIN_ROOT: "" } });
-  assert.equal(result.status, 2, result.stderr);
-  assert.equal(JSON.parse(result.stdout).permissionDecision, "deny");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).permissionDecision, "ask");
 });
 
 test("copilot hook: falls back to CLAUDE_PLUGIN_ROOT", () => {
   const input = JSON.stringify({ toolName: "bash", toolArgs: { command: "git push origin main" }, cwd: tempRepo() });
   const result = spawnSync("bash", ["-c", hookCommand()], { input, encoding: "utf8", env: { ...process.env, PLUGIN_ROOT: "", CLAUDE_PLUGIN_ROOT: PLUGIN } });
-  assert.equal(result.status, 2);
+  assert.equal(JSON.parse(result.stdout).permissionDecision, "ask", result.stderr);
 });
 
 test("copilot hook: passes the call, with a warning, when the guard can't be found", () => {

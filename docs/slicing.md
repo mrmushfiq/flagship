@@ -256,7 +256,7 @@ Ana is the tech lead and approves specs for the team. Ben builds backend work, C
 
 1. **Ana proposes the change.** She runs `/flagship:propose "export the task list as CSV"`. It is tier 2, and the tasks need both builder roles, so the skill asks: one pull request, or slices for a team. Ana picks slices, then the integration branch, and gives the handles: `@ana` for the contract and the closing slice, `@ben` for the backend, `@chen` for the frontend.
 2. **The planner writes the slices.** It writes `tasks.md` like the example above, and a Contracts section in `design.md` with the endpoint, its CSV response, and the `ExportRow` type. `spec-lint.mjs` passes.
-3. **Ana approves.** The approval screen lists each slice with its owner, assignee and what it waits for, and the merge mode. Ana picks Approve and build. This one approval covers every slice.
+3. **Ana approves.** The approval screen lists each slice with its owner, assignee and what it waits for, and the merge mode. Ana picks Approve. This one approval covers every slice.
 4. **Ana builds the contract slice.** `/flagship:apply add-export-csv --slice contract` creates `flagship/add-export-csv` from `origin/dev` with the spec, pushes it, then creates `flagship/add-export-csv.contract`. The backend-engineer agent adds the types, ticks T001, and opens a pull request into `flagship/add-export-csv`. The gate and the reviewers check it, and Ana merges it.
 5. **Ben and Chen start at the same time.** Each runs:
 

@@ -61,7 +61,7 @@ CLI, start the session with `--no-custom-instructions` for this section.
 | Writing a file with a fake AWS key (`AKIA` + 16 capitals) blocked, with "Do instead" and who approves | | | | | |
 | Reading `exports/visits.csv` (a data file) blocked | | | | | |
 | `git status` and reading `README.md` still work | | | | | |
-| The guard also blocks inside a subagent (ask a builder to run `cat .env`) | | | | | |
+| The guard also asks inside a subagent (ask a builder to run `cat .env`); approving writes an `allowed` row | | | | | |
 
 ## C. Sample tasks
 
@@ -79,8 +79,8 @@ Run each on every surface. In Copilot, select the `flagship` agent first.
    ask about the specific doubt (other tools may read the file: public
    contract?) and recommend tier 3.
 5. **One requirement end to end**: `propose "show a count of open tasks
-   above the list"`. Approve with one click ("Approve and build"), then
-   follow `apply` through review to the findings question.
+   above the list"`. Approve with one click ("Approve"), type
+   `/flagship:apply <id>`, then follow it through review to the findings question.
 
 | Check | Claude Code | Claude in VS Code | Copilot in VS Code | Copilot CLI | Cloud agent |
 |---|---|---|---|---|---|
@@ -89,7 +89,7 @@ Run each on every surface. In Copilot, select the `flagship` agent first.
 | 3. Asks before tier 0 | | | | | |
 | 4. Asks about the specific doubt | | | | | |
 | 5. Questions appear as one-click options | | | | | |
-| 5. "Approve and build" runs `apply` straight away | | | | | |
+| 5. "Approve" says to type `/flagship:apply <id>` and doesn't start it | | | | | |
 | 5. Builder runs in a worktree (Claude) / one at a time (Copilot) | | | | | |
 | 5. Reviewer can't edit files (try asking it to fix a finding) | | | | | |
 | 5. `specs/state.md` moves through the steps | | | | | |

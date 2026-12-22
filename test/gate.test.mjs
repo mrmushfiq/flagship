@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync, chmodSync, renameSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { run, gitFixture, git, commit, PLUGIN } from "./helpers.mjs";
+import { run, gitFixture, git, commit, PLUGIN, SLICED } from "./helpers.mjs";
 
 const CHANGE = "specs/changes/add-export-csv";
 
@@ -38,6 +38,25 @@ test("trace: a file no task lists is scope creep, and a missing test is a findin
   assert.equal(result.code, 1);
   assert.match(result.stdout, /src\/components\/Other\.tsx: no task in tasks\.md lists it \(scope creep\)/);
   assert.match(result.stdout, /R2: the test plan names e2e\/export\.spec\.ts, which is not in the pull request or the repo/);
+});
+
+test("trace: a manual test-plan row is a check a person runs, not a missing file", () => {
+  const root = gitFixture("spec-repo");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  const design = path.join(root, CHANGE, "design.md");
+  writeFileSync(design, readFileSync(design, "utf8").replace("| `e2e/export.spec.ts` | pressing Export downloads tasks.csv | browser |", "| browser | pressing Export downloads tasks.csv | Manual |"));
+  commit(root, {
+    "src/server/export/csv.test.ts": "test('exports one row per task')\n",
+    "src/server/export/csv.ts": "export const csv = 1;\n",
+    "src/components/ExportButton.test.tsx": "test('button')\n",
+    "src/components/ExportButton.tsx": "export const label = 'Export as CSV';\n",
+  });
+  const result = run("trace.mjs", [path.join(root, CHANGE), "--base", "main", "--json"], { cwd: root });
+  const packet = JSON.parse(result.stdout);
+  assert.deepEqual(packet.findings, [], result.stdout);
+  const r2 = packet.requirements.find((req) => req.number === 2);
+  assert.equal(r2.tests[0].state, "manual");
+  assert.ok(!packet.notes.some((note) => note.startsWith("R2:")), "a manual-only requirement gets no unchanged-tests note");
 });
 
 test("trace: finds an archived change folder from the diff, and lists high-impact files first", () => {
@@ -81,6 +100,20 @@ test("gate: an approved, complete change passes every check", () => {
   assert.match(text, /\| Spec approved \| ✅ pass \|/);
   assert.match(text, /\| Approved copy \| ✅ pass \|/);
   assert.match(text, /\| Trace \| ✅ pass \|/);
+});
+
+test("gate: a slice skips the copy check; the final pull request runs it", () => {
+  const root = gitFixture("spec-repo");
+  writeFileSync(path.join(root, CHANGE, "tasks.md"), SLICED);
+  const design = path.join(root, CHANGE, "design.md");
+  writeFileSync(design, readFileSync(design, "utf8").replace("## Contracts\n\nNone.\n", "## Contracts\n\n`ExportRow` in `src/server/export/types.ts`.\n"));
+  commit(root, {}, "slice the change");
+  git(root, ["switch", "-qc", "flagship/add-export-csv.backend"]);
+  commit(root, { "src/server/export/csv.test.ts": "test('exports one row per task')\n", "src/server/export/csv.ts": "export const csv = 1;\n" });
+  const slice = run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv.backend"], { cwd: root });
+  assert.match(slice.stdout, /\| Approved copy \| – skipped \|/, slice.stdout);
+  const final = run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv"], { cwd: root });
+  assert.match(final.stdout, /\| Approved copy \| ❌ fail \|/, "the button's words aren't in yet");
 });
 
 test("gate: a spec that isn't approved fails, and says how to fix it", () => {
@@ -172,4 +205,62 @@ test("the CI workflow passes branch names through the environment, not into the 
   assert.match(workflow, /fetch-depth: 0/);
   assert.match(workflow, /--pr "\$PR_NUMBER" --out/, "the gate checks the record's people against the pull request");
   assert.match(workflow, /pull_request_review:/, "an approval on GitHub runs the gate again");
+});
+
+test("gate: a person can waive a failed check; it shows who and why, and GitHub must know them", () => {
+  const root = gitFixture("spec-repo");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  // Built, but the button's approved words aren't in: Approved copy fails.
+  commit(root, {
+    "src/server/export/csv.test.ts": "test('exports one row per task')\n",
+    "src/server/export/csv.ts": "export const csv = 1;\n",
+    "src/components/ExportButton.test.tsx": "test('button')\n",
+    "src/components/ExportButton.tsx": "export const label = 'Export';\n",
+    "e2e/export.spec.ts": "test('pressing Export downloads tasks.csv')\n",
+  });
+  const gate = (env) => run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv", ...(env ? ["--pr", "42"] : [])], { cwd: root, env });
+  const red = gate();
+  assert.equal(red.code, 1);
+  assert.match(red.stdout, /\| Approved copy \| ❌ fail \|/);
+  assert.match(red.stdout, /\*\*Or accept it:\*\* a person waives it/);
+
+  const dir = path.join(root, CHANGE);
+  assert.equal(run("record.mjs", [dir, "--event", "waived", "--detail", "check Approved copy: the label is shortened on purpose", "--who", "@dana"]).code, 0);
+  assert.equal(run("record.mjs", [dir, "--event", "waived", "--detail", "check Spec approved: trust me", "--who", "@dana"]).code, 0);
+  commit(root, {}, "waive");
+  const waived = gate();
+  assert.equal(waived.code, 0, waived.stdout);
+  assert.match(waived.stdout, /\| Approved copy \| ⚠️ waived by @dana \|/);
+  assert.match(waived.stdout, /Approved copy: failed, and @dana waived it .*: the label is shortened on purpose/);
+  assert.match(waived.stdout, /\| Audit record \| – skipped \|/, "a record with only a waiver doesn't switch on the audit trail");
+
+  const stranger = gate(fakeGh("someone-else"));
+  assert.equal(stranger.code, 1, "with --pr, the waiver must name someone GitHub knows on the pull request");
+  assert.match(stranger.stdout, /The waiver doesn't count yet: .*@dana, who neither opened pull request #42 nor approved it/);
+  assert.equal(gate(fakeGh("dana")).code, 0);
+});
+
+test("gate: Spec approved can't be waived; a tier-0 waiver goes in .flagship/approvals.md", () => {
+  const root = gitFixture("spec-repo");
+  const proposal = path.join(root, CHANGE, "proposal.md");
+  writeFileSync(proposal, readFileSync(proposal, "utf8").replace("**Status:** Approved 2026-12-04 by owner", "**Status:** Draft"));
+  commit(root, {}, "draft");
+  git(root, ["switch", "-qc", "flagship/add-export-csv"]);
+  run("record.mjs", [path.join(root, CHANGE), "--event", "waived", "--detail", "check Spec approved: trust me", "--who", "@dana"]);
+  commit(root, { "src/server/export/csv.ts": "x\n" });
+  const result = run("gate.mjs", ["--base", "main", "--head-ref", "flagship/add-export-csv"], { cwd: root });
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /Spec approved can't be waived/);
+
+  const tier0 = gitFixture("spec-repo");
+  git(tier0, ["switch", "-qc", "fix-schema"]);
+  commit(tier0, { "db/schema.ts": "y\n" });
+  assert.equal(run("gate.mjs", ["--base", "main"], { cwd: tier0 }).code, 1);
+  const rec = run("record.mjs", ["--approvals", "--event", "waived", "--detail", "check Trace: a comment-only fix to the schema", "--who", "@dana"], { cwd: tier0 });
+  assert.equal(rec.code, 0, rec.stderr);
+  commit(tier0, {}, "waive");
+  const after = run("gate.mjs", ["--base", "main"], { cwd: tier0 });
+  assert.equal(after.code, 0, after.stdout);
+  assert.match(after.stdout, /\| Trace \| ⚠️ waived by @dana \|/);
+  assert.doesNotMatch(after.stdout, /\.flagship\/approvals\.md: no task/);
 });

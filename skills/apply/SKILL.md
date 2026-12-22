@@ -118,7 +118,7 @@ missing or changed string goes back to the builder before review.
 
 Run `trace.mjs specs/changes/<id> --base origin/<target>` against the pull
 request branch: the review packet the CI gate posts. A file no task lists
-is scope creep, and the gate blocks it. Ask the owner: **take it out**
+is scope creep, and the gate fails it. Ask the owner: **take it out**
 (recommended: the builder removes it), or **add it to a task**, which
 changes the spec, so Status goes back to Draft and the owner approves
 again before review. A requirement with no test goes back to the builder.
@@ -152,8 +152,18 @@ the step to "your call on fixes". Then ask:
   the same pull request, the checks that cover them run again, and you
   report again. Each fix round is its own yes. Findings not picked are
   waived: ask the owner for a one-line reason for each and record it.
+- **Waive a failed gate check** (only when a gate check is red and the
+  owner chooses to accept it): ask for the reason, then record it as
+  theirs: `record.mjs specs/changes/<id> --event waived --detail "check
+  <check name>: <reason>" --who me`, commit and push. The gate shows the
+  check as waived by them. Spec approved and Audit record can't be
+  waived. Never write a waiver the owner didn't give.
 - **Looks good, I'll merge it.**
 - **Stop for now.**
+
+When the guard asked the owner about a call and they approved it, it
+wrote an "allowed" row to the change's record. Commit it with the
+branch's next commit; never edit or drop it.
 
 Never merge, push to a protected branch, or start a fix without the
 owner's yes.
@@ -194,7 +204,13 @@ approval of the spec covered building every slice.
 ## After the merge
 
 When the owner says it merged (or `/flagship:next` finds it merged):
-`git switch <target> && git pull` (only with a clean tree), then remove this change's worktrees and
+the checkout's `specs/state.md` usually has uncommitted edits from this
+change (its Now row and step), which the merged closing task replaces.
+If `specs/state.md` is the only uncommitted file and `git diff` shows
+only this change's row, `git restore specs/state.md`; if it shows other
+edits, show them and ask the owner before restoring. Any other
+uncommitted file: stop and show `git status`. Then
+`git switch <target> && git pull`, and remove this change's worktrees and
 local branches (`git worktree list`, `git worktree remove`,
 `git branch -d`). Check that `specs/state.md` on `<target>` lists the change
 under Recently merged; fix it if the closing task missed it. For tiers 2

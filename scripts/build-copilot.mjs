@@ -175,12 +175,14 @@ function copilotHooks() {
     'for f in "${PLUGIN_ROOT}/scripts/guard.mjs" "$CLAUDE_PLUGIN_ROOT/scripts/guard.mjs"; do if [ -f "$f" ]; then exec node "$f"; fi; done; echo \'{}\'; echo \'flagship guard: scripts/guard.mjs not found, nothing is blocked\' >&2';
   const powershell =
     "$f = Join-Path $env:PLUGIN_ROOT 'scripts/guard.mjs'; if (Test-Path $f) { $input | node $f; exit $LASTEXITCODE } else { '{}' }";
+  // After the call: records a person's approval of a call the guard asked about.
+  const after = (command) => command.replace('exec node "$f"', 'exec node "$f" --after').replace("$input | node $f;", "$input | node $f --after;");
+  const matcher = "bash|powershell|view|create|edit|apply_patch|glob|grep";
   return {
     version: 1,
     hooks: {
-      preToolUse: [
-        { type: "command", matcher: "bash|powershell|view|create|edit|apply_patch|glob|grep", bash, powershell, timeoutSec: 10 },
-      ],
+      preToolUse: [{ type: "command", matcher, bash, powershell, timeoutSec: 10 }],
+      postToolUse: [{ type: "command", matcher, bash: after(bash), powershell: after(powershell), timeoutSec: 15 }],
     },
   };
 }

@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 // PreToolUse guard for Claude Code and GitHub Copilot.
 //
-// Reads the hook input on stdin and blocks:
+// Flagship never locks a person out: the guard stops the call and asks the
+// person to approve it, and records who did. Hard locking is GitHub's
+// branch protection. Where nobody can answer (Copilot's cloud agent, a
+// headless run), the harness treats "ask" as a deny.
+//
+// Reads the hook input on stdin and asks before:
 // - git push to main, master or a branch listed under "Protected" in the
 //   "## Branches" section of specs/project.md (such as dev), in any form,
 // - git push --force or -f without --force-with-lease,
@@ -13,16 +18,22 @@
 // - writes and commands whose text holds a secret, or patient-like data
 //   when "Patient data" is block (warn: allowed, with a warning).
 //   Folders under "Sensitive data > Allowed" (fake data) are not scanned.
-// Every block says what to do instead and how to get an exception.
+// Every question says what to do instead and how to get a standing exception.
+//
+//   node guard.mjs           PreToolUse: ask, or no decision
+//   node guard.mjs --after   PostToolUse: the call ran, so if the guard
+//                            asked, a person approved it. Appends an
+//                            "allowed" row to the change's audit record
+//                            (from the flagship/<id> branch), else to
+//                            .flagship/approvals.md. Never blocks.
 //
 // Input formats:
 // - Claude Code, and Copilot's PascalCase form: { tool_name, tool_input, cwd }
 // - Copilot's camelCase form: { toolName, toolArgs, cwd } (toolArgs may be a JSON string)
 //
-// A block exits 2 with the reason on stderr (Claude Code) and prints
-// { permissionDecision: "deny", permissionDecisionReason } on stdout
-// (Copilot). Both harnesses treat exit 2 as a deny. Anything else prints {}
-// (no decision) and exits 0.
+// A question exits 0 and prints permissionDecision "ask" with the reason:
+// under hookSpecificOutput for Claude Code (and VS Code), at the top level
+// for Copilot CLI. Anything else prints {} (no decision).
 // The guard never throws: an internal error passes the call with a
 // warning, because a crashing hook denies every call in Copilot.
 
@@ -31,10 +42,15 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { parseBranches } from "./lib/project.mjs";
 import { loadSensitive, sensitiveConfig, scanText, isAllowed, isDataFile, blockMessage } from "./lib/scan.mjs";
+import { append, me, APPROVALS_HEADER } from "./record.mjs";
 
 const ALWAYS_PROTECTED = ["main", "master"];
 
+let quiet = false;
+
 function main() {
+  const after = process.argv.includes("--after");
+  quiet = after;
   let input;
   try {
     input = JSON.parse(readFileSync(0, "utf8") || "{}");
@@ -46,7 +62,10 @@ function main() {
   try {
     const call = normalize(input);
     const reason = check(call);
-    if (reason) block(reason);
+    if (after) {
+      if (reason) recordApproval(call, reason);
+      allow();
+    } else if (reason) ask(reason, call, input);
     else allow();
   } catch (error) {
     warn(`flagship guard: ${error.message}; allowing the call`);
@@ -76,7 +95,7 @@ function check({ args, cwd }) {
   if (command) return checkCommand(command, cwd, root, sensitive);
   const files = pathsIn(args);
   for (const file of files) {
-    if (isEnvFile(file)) return `flagship guard: ${file} may hold secrets; agents don't read or write .env files (only .env.example).`;
+    if (isEnvFile(file)) return `flagship guard: ${file} may hold secrets; agents don't read or write .env files (only .env.example), so this needs your approval.`;
     const relative = repoPath(file, root ?? cwd);
     if (isDataFile(relative, sensitive)) return blockMessage("data-file", { file: relative });
   }
@@ -94,7 +113,7 @@ function contentBlock(text, file, sensitive) {
   if (secret) return blockMessage("secret", { file, rule: secret.rule });
   const patient = findings.find((finding) => finding.kind === "patient");
   if (patient && sensitive.patient === "block") return blockMessage("patient", { file, rule: patient.rule });
-  if (patient) warn(`flagship guard: warning: this looks like patient data (${patient.rule})${file ? ` in ${file}` : ""}. Use fake values (SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900). The CI gate reports it too.`);
+  if (patient && !quiet) warn(`flagship guard: warning: this looks like patient data (${patient.rule})${file ? ` in ${file}` : ""}. Use fake values (SSN 000-00-0000, Medicare number 0AA0-AA0-AA00, MRN 00000, a date of birth in 1900). The CI gate reports it too.`);
   return null;
 }
 
@@ -115,8 +134,8 @@ function repoPath(file, root) {
 }
 
 function checkCommand(command, cwd, root, sensitive) {
-  const envFile = envFileIn(command);
-  if (envFile) return `flagship guard: the command names ${envFile}, which may hold secrets; agents don't read .env files (only .env.example).`;
+  const envFile = envFileIn(withoutWrittenText(command));
+  if (envFile) return `flagship guard: the command names ${envFile}, which may hold secrets; agents don't read .env files (only .env.example), so this needs your approval.`;
   for (const word of tokenize(command)) {
     if (/^-/.test(word) || !/[./]/.test(word)) continue;
     const relative = repoPath(word, root ?? cwd);
@@ -129,22 +148,22 @@ function checkCommand(command, cwd, root, sensitive) {
     const push = gitPush(segment, branches.protected);
     if (!push) continue;
     const fix = `push a flagship/<change-id> branch and open a pull request into ${branches.base}; a person merges it.`;
-    if (push.force) return "flagship guard: force pushes are blocked; use --force-with-lease on your own branch.";
-    if (push.all) return "flagship guard: git push --all or --mirror would push protected branches; push your branch by name.";
-    if (push.target && branches.protected.has(push.target)) return `flagship guard: pushing to ${push.target} is blocked: it is protected (specs/project.md, Branches); ${fix}`;
+    if (push.force) return "flagship guard: a force push without --force-with-lease can overwrite other people's commits, so it needs your approval. Usually: use --force-with-lease on your own branch.";
+    if (push.all) return "flagship guard: git push --all or --mirror would push protected branches, so it needs your approval. Usually: push your branch by name.";
+    if (push.target && branches.protected.has(push.target)) return `flagship guard: pushing to ${push.target} needs your approval: it is protected (specs/project.md, Branches). Usually: ${fix}`;
     if (!push.target && branches.protected.has(currentBranch(cwd))) {
-      return `flagship guard: you are on ${currentBranch(cwd)}, which is protected, so this push would update it; ${fix}`;
+      return `flagship guard: you are on ${currentBranch(cwd)}, which is protected, so this push would update it and needs your approval. Usually: ${fix}`;
     }
   }
 
   if (!root) {
-    warn("flagship guard: no specs/project.md found, so owner-only commands are not checked");
+    if (!quiet) warn("flagship guard: no specs/project.md found, so owner-only commands are not checked");
     return null;
   }
   const normalized = squash(command);
   for (const ownerOnly of ownerOnlyCommands(root)) {
     if (ownerOnly && normalized.includes(squash(ownerOnly))) {
-      return `flagship guard: "${ownerOnly}" is owner-only (specs/project.md); ask the owner to run it.`;
+      return `flagship guard: "${ownerOnly}" is owner-only (specs/project.md): the owner runs it, or approves this call.`;
     }
   }
   return null;
@@ -189,6 +208,18 @@ function gitPush(segment, protectedBranches) {
 
 function tokenize(segment) {
   return [...segment.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((match) => match[1] ?? match[2] ?? match[3]);
+}
+
+// A heredoc that cat or tee writes to a file: `cat > notes.md <<'EOF'`.
+// Its body is text being written, not a file the command opens, so a
+// file name in it (".env" in a list of secret files) isn't a read. A
+// heredoc fed to anything else (bash, node, python) is still checked:
+// that runs the text. The secret and patient-data scan reads the whole
+// command either way.
+const WRITTEN_HEREDOC = /(^|[;&|(]\s*|\n\s*)((?:cat|tee)\b[^\n;&|]*<<-?\s*(['"]?)([A-Za-z_][\w-]*)\3[^\n]*)\n[\s\S]*?\n\s*\4[ \t]*(?=\n|$)/g;
+
+function withoutWrittenText(command) {
+  return command.replace(WRITTEN_HEREDOC, (_, lead, head) => `${lead}${head}`);
 }
 
 const ENV_TOKEN = /(?:^|[\s/'"=<>:(])(\.env[\w.-]*)/g;
@@ -272,13 +303,39 @@ function squash(text) {
   return text.replace(/\s+/g, " ").trim();
 }
 
-// Blocks by exit 2 with the reason on stderr: both harnesses document that
-// path. Claude Code reads stdout JSON only on exit 0, so it never sees this
-// JSON; Copilot denies on any non-zero exit and may show the reason from it.
-function block(reason) {
-  process.stdout.write(JSON.stringify({ permissionDecision: "deny", permissionDecisionReason: reason }) + "\n");
-  process.stderr.write(reason + "\n");
-  process.exitCode = 2;
+const APPROVE =
+  "Approve only if you, a person, mean it: Flagship records who approved it in the audit record. Refuse, and the agent does it the usual way.";
+
+/**
+ * Asks the person. Claude Code reads hookSpecificOutput; Copilot CLI reads
+ * the top-level fields, VS Code hookSpecificOutput. Claude Code gets only
+ * its own shape; the others get both.
+ */
+function ask(reason, call, input) {
+  const text = `${reason}\n${APPROVE}`;
+  const specific = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: text } };
+  const claude = call.format === "claude" && (process.env.CLAUDE_PROJECT_DIR || process.env.CLAUDE_PLUGIN_ROOT || "transcript_path" in input || "session_id" in input);
+  const output = claude ? specific : call.format === "copilot" ? { permissionDecision: "ask", permissionDecisionReason: text } : { permissionDecision: "ask", permissionDecisionReason: text, ...specific };
+  process.stdout.write(JSON.stringify(output) + "\n");
+}
+
+/**
+ * The call ran after the guard asked, so a person approved it. The row names
+ * the rule, never the command's text, which may hold the very secret.
+ */
+function recordApproval(call, reason) {
+  const root = findRoot(call.cwd);
+  if (!root) return;
+  const branch = currentBranch(call.cwd);
+  const match = branch?.match(/^flagship\/([a-z0-9][a-z0-9-]*)(?:\.([a-z0-9-]+))?$/);
+  const changeFolder = match ? path.join(root, "specs", "changes", match[1]) : null;
+  const inChange = changeFolder && existsSync(path.join(changeFolder, "proposal.md"));
+  const folder = inChange ? changeFolder : path.join(root, ".flagship");
+  const name = inChange ? (match[2] ? `record-${match[2]}.md` : "record.md") : "approvals.md";
+  const rule = reason.split("\n")[0].replace(/^flagship guard: (stopped for approval\. )?/, "");
+  const detail = `guard asked (${call.tool || "tool"}): ${rule.length > 220 ? `${rule.slice(0, 219)}…` : rule}`;
+  const row = { when: new Date().toISOString().slice(0, 16).replace("T", " "), who: me(root), event: "allowed", detail, commit: "" };
+  append(folder, row, name, inChange ? undefined : APPROVALS_HEADER);
 }
 
 /** No decision: the harness's normal permission rules apply. */
